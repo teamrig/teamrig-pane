@@ -6,6 +6,7 @@ import { LABEL_CELLS } from '../hooks/card'
 import { READ_EVERY_MS } from '../hooks/document-source'
 import { barKeys, KEY_GROUPS } from '../hooks/keys-page'
 import { POLL_MS } from '../hooks/live'
+import { DOCUMENTS_FOLDER, INDEX_FILE } from '../hooks/published-documents'
 import { POLL_MS as REGISTER_POLL } from '../hooks/refresher'
 import type { Files } from '../hooks/source'
 import type { CliRun } from '../hooks/teamrig-cli'
@@ -26,6 +27,8 @@ const WEB_TEAM = { team: { id: 'web' }, sessions: ['lead', 'po', 'security'], ro
 const EVENTS = '/Homes/tester/.teamrig/teams/web/state/events.jsonl'
 const MARKS = '/Homes/tester/.teamrig/teams/web/state/inbox-marks.jsonl'
 const INBOX = '/Homes/tester/.teamrig/teams/web/state/inbox/po.md'
+/** The index a team's one `events --publish` keeps beside the register (T5655); a poll looks at it before any read. */
+const PUBLISHED_INDEX = `/Homes/tester/.teamrig/teams/web/state/${DOCUMENTS_FOLDER}/${INDEX_FILE}`
 
 /**
  * The engine resolves each $.fs path the host’s way before a hook sees it: Windows puts the drive on
@@ -643,8 +646,10 @@ test('a register of 2,000 events is read once: a redraw, a switch of view and a 
   // The all view leads with the session's own group, the 40 of po; every other session's task finished a month ago.
   expect(await pane.find({ text: /^po \(you\) · 40 active/ })).toBeDefined()
   expect(disk.reads.length).toBe(reads)
+  // The poll looks only at whether a tab publishes the team's documents (T5655), a file of a few hundred bytes, and
+  // reads nothing of the register.
   await clock.advance(REGISTER_POLL)
-  expect(disk.reads.length).toBe(reads)
+  expect(disk.reads.slice(reads)).toEqual([PUBLISHED_INDEX])
   // The work bound is proven by the reads above; wall time only guards against a slowdown many times over, since gates
   // run at below-normal CPU priority beside other sessions' work.
   expect(performance.now() - started).toBeLessThan(4_000)

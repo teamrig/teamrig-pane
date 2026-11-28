@@ -2,11 +2,13 @@
 // documents followed, as the pane's asker; reads stdout's pieces as frames, cut anywhere; ends `ended` after a hello,
 // `unavailable` when the CLI is missing, the child cannot start or it exits non-zero before any hello; and `stop`
 // returns the stream, which is what kills the child, after which the listener hears nothing (T4760). Each follow asks
-// where the CLI is, so the one after an update's end runs the new install (T5859).
+// where the CLI is, so the one after an update's end runs the new install (T5859). It first publishes the team's
+// documents (`--publish`), hands over to another tab's live publisher, and follows plain on a teamrig that refuses
+// to publish (T5655).
 import { describe, expect, test } from 'claude-code/testing'
 import type { FeedEnd, FeedFrame } from '../hooks/change-feed'
 import type { ReadAsker } from '../hooks/read-port'
-import { eventsWords, followable, spawnFeed, STDERR_KEPT_CHARS, type SpawnChunk, type SpawnEnd, type SpawnStream } from '../hooks/spawn-feed'
+import { eventsWords, followable, publishWords, spawnFeed, STDERR_KEPT_CHARS, type SpawnChunk, type SpawnEnd, type SpawnStream } from '../hooks/spawn-feed'
 import { CliHolder, findTeamrigCli, type TeamrigCli } from '../hooks/teamrig-cli'
 
 async function settle(): Promise<void> {
@@ -79,25 +81,53 @@ class ScriptedChild {
 const FOUND: TeamrigCli = { kind: 'found', main: 'cli/teamrig.js' }
 const ASKER: ReadAsker = { session: 'api', conversation: 'c-1' }
 
-/** A feed whose children are scripted, and what its listener heard, as lines. */
-function rig(cli: TeamrigCli | Error = FOUND, asker: ReadAsker = ASKER) {
+/** A publisher of a teamrig older than `--publish`: refused before any hello. */
+function refusePublish(child: ScriptedChild): void {
+  child.write("error: unknown option '--publish'\n", 'stderr')
+  child.end({ code: 1, signal: null })
+}
+
+/**
+ * A feed whose children are scripted, and what its listener heard, as lines. By default its teamrig refuses
+ * `--publish` (kept in `publishers`), so `children` are the plain followers; `publishes` scripts publishers instead.
+ */
+function rig(cli: TeamrigCli | Error = FOUND, asker: ReadAsker = ASKER, publishes = false) {
   const children: ScriptedChild[] = []
+  const publishers: ScriptedChild[] = []
   const heard: string[] = []
+  let isPublished: boolean | Error = false
+  let looks = 0
   const feed = spawnFeed({
     spawn: request => {
       const child = new ScriptedChild(request.argv)
-      children.push(child)
+      if (request.argv.includes('--publish')) {
+        publishers.push(child)
+        if (!publishes) refusePublish(child)
+      } else children.push(child)
       return child.stream
     },
     cli: () => (cli instanceof Error ? Promise.reject(cli) : Promise.resolve(cli)),
     asker: () => asker,
+    isPublished: () => {
+      looks += 1
+      return isPublished instanceof Error ? Promise.reject(isPublished) : Promise.resolve(isPublished)
+    },
   })
   const listener = {
     onFrame: (frame: FeedFrame) => heard.push(`${frame.event} ${frame.documents.map(mark => `${mark.document}@${mark.revision ?? '-'}`).join(',')}`),
     onProblem: (reason: string) => heard.push(`problem ${reason}`),
     onEnd: (end: FeedEnd) => heard.push(`end ${end}`),
   }
-  return { children, heard, follow: (documents: readonly string[]) => feed.follow(documents, listener) }
+  return {
+    children,
+    publishers,
+    heard,
+    looks: () => looks,
+    setPublished: (value: boolean | Error) => {
+      isPublished = value
+    },
+    follow: (documents: readonly string[]) => feed.follow(documents, listener),
+  }
 }
 
 const HELLO = '{"interface":"1.0","event":"hello","documents":[{"document":"tasks","revision":"r1"},{"document":"inbox","revision":"i1"}]}\n'
@@ -227,6 +257,7 @@ describe('spawnFeed', () => {
       },
       cli: () => Promise.resolve(FOUND),
       asker: () => ASKER,
+      isPublished: () => Promise.resolve(false),
     })
     feed.follow(['tasks'], {
       onFrame: frame => heard.push(frame.event),
@@ -284,11 +315,13 @@ describe('spawnFeed', () => {
     const feed = spawnFeed({
       spawn: request => {
         const child = new ScriptedChild(request.argv)
-        children.push(child)
+        if (request.argv.includes('--publish')) refusePublish(child)
+        else children.push(child)
         return child.stream
       },
       cli: () => holder.refind(),
       asker: () => ASKER,
+      isPublished: () => Promise.resolve(false),
     })
     const listener = {
       onFrame: (frame: FeedFrame) => heard.push(frame.event),
@@ -310,9 +343,94 @@ describe('spawnFeed', () => {
   })
 
   test('a stop before the CLI is found starts no child', async () => {
-    const { children, heard, follow } = rig()
+    const { children, publishers, heard, follow } = rig()
     follow(['tasks']).stop()
     await settle()
-    expect([children.length, heard]).toEqual([0, []])
+    expect([children.length, publishers.length, heard]).toEqual([0, 0, []])
+  })
+})
+
+describe('spawnFeed publishing the team (T5655)', () => {
+  test('publishWords asks for no documents, session or conversation', () => {
+    expect(publishWords()).toEqual(['events', '--json', '--publish'])
+  })
+
+  test('with no live publisher, starts one and reads its frames; it ends ended like any stream', async () => {
+    const { children, publishers, heard, follow } = rig(FOUND, ASKER, true)
+    follow(['tasks', 'inbox'])
+    await settle()
+    expect([publishers.map(child => child.argv), children.length]).toEqual([[['node', 'cli/teamrig.js', 'events', '--json', '--publish']], 0])
+    publishers[0]?.write(HELLO)
+    publishers[0]?.end({ code: 0, signal: null })
+    await settle()
+    expect(heard).toEqual(['hello tasks@r1,inbox@i1', 'end ended'])
+  })
+
+  test("another tab's live publisher hands over at once: nothing is started", async () => {
+    const { children, publishers, heard, setPublished, follow } = rig(FOUND, ASKER, true)
+    setPublished(true)
+    follow(['tasks'])
+    await settle()
+    expect([publishers.length, children.length, heard]).toEqual([0, 0, ['end handed-over']])
+  })
+
+  test('a look at the index that fails is taken as no publisher', async () => {
+    const { publishers, heard, setPublished, follow } = rig(FOUND, ASKER, true)
+    setPublished(new Error('EBUSY'))
+    follow(['tasks'])
+    await settle()
+    expect([publishers.length, heard]).toEqual([1, []])
+  })
+
+  test('a publisher teamrig ends for another, before or after its hello, hands over', async () => {
+    const lost = rig(FOUND, ASKER, true)
+    lost.follow(['tasks'])
+    await settle()
+    lost.publishers[0]?.write('ENDED another events --publish serves team core; read what it publishes\n', 'stderr')
+    lost.publishers[0]?.end({ code: 0, signal: null })
+    const taken = rig(FOUND, ASKER, true)
+    taken.follow(['tasks'])
+    await settle()
+    taken.publishers[0]?.write(HELLO)
+    taken.publishers[0]?.write('ENDED another events --publish took team core over\n', 'stderr')
+    taken.publishers[0]?.end({ code: 0, signal: null })
+    await settle()
+    expect(lost.heard).toEqual(['end handed-over'])
+    expect(taken.heard).toEqual(['hello tasks@r1,inbox@i1', 'end handed-over'])
+  })
+
+  test('a teamrig that refuses --publish is followed plain at once, and not asked to publish again', async () => {
+    const { children, publishers, heard, looks, follow } = rig()
+    follow(['tasks', 'inbox'])
+    await settle()
+    expect(children.map(child => child.argv)).toEqual([['node', 'cli/teamrig.js', 'events', '--json', '--documents', 'tasks,inbox', '--session', 'api', '--conversation', 'c-1']])
+    children[0]?.write(HELLO)
+    children[0]?.end({ code: 0, signal: null })
+    await settle()
+    follow(['tasks'])
+    await settle()
+    expect([publishers.length, looks(), children.length]).toEqual([1, 1, 2])
+    expect(heard).toEqual(['hello tasks@r1,inbox@i1', 'end ended'])
+  })
+
+  test('a publisher that cannot start is unavailable and told why, with no plain follower after it', async () => {
+    const { children, publishers, heard, follow } = rig(FOUND, ASKER, true)
+    follow(['tasks'])
+    await settle()
+    publishers[0]?.fail(new Error('ENOENT'))
+    await settle()
+    expect([children.length, heard]).toEqual([0, ['problem teamrig events could not start: ENOENT', 'end unavailable']])
+  })
+
+  test('stop returns the publisher, and the listener hears nothing after it', async () => {
+    const { publishers, heard, follow } = rig(FOUND, ASKER, true)
+    const handle = follow(['tasks'])
+    await settle()
+    publishers[0]?.write(HELLO)
+    await settle()
+    handle.stop()
+    publishers[0]?.write(CHANGED)
+    await settle()
+    expect([publishers[0]?.returns, heard]).toEqual([1, ['hello tasks@r1,inbox@i1']])
   })
 })

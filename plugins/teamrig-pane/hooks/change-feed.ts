@@ -147,8 +147,12 @@ export function frameReader(sink: FrameSink): (piece: string) => void {
   }
 }
 
-/** How a stream ended: `ended` may be followed again later; `unavailable` cannot be, here, until the pane reloads. */
-export type FeedEnd = 'ended' | 'unavailable'
+/**
+ * How a stream ended: `ended` may be followed again later; `unavailable` cannot be, here, until the pane reloads;
+ * `handed-over` is another tab's follower publishing the team's documents (T5655), so this tab reads its files and
+ * follows again only to take over once that one is gone.
+ */
+export type FeedEnd = 'ended' | 'unavailable' | 'handed-over'
 
 export type FeedListener = FrameSink & {
   /** Told once, after the last frame; never after `stop`. */
