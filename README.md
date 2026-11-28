@@ -107,7 +107,8 @@ Docked, its title and controls stay put while the list scrolls under them, a scr
   a golden test holds the pane's rows to what `teamrig list` prints.
 - **Told, not polled.** The task list follows `teamrig events` (teamrig 0.504.0 or later) and reads the
   register again only when the stream marks a document it draws, at most once every 5 s; with no stream it
-  reads every 10 s. Other views stat their files every 3 s and re-read a file only when its size or time
+  reads every 10 s. One tab per team follows it as `teamrig events --publish`, which writes the team's documents
+  for every other tab to read as files, so more tabs cost no more reads. Other views stat their files every 3 s and re-read a file only when its size or time
   moved, plus a tick every 60 s. Its other CLI runs, through the teamrig plugin installed in Claude Code, are the Meetings view
   (`teamrig meeting list` every 60 s while it shows, `teamrig meeting start`, `move`, `drop`, `end` or `postpone` on a press) and the Teams tab's `[Meet]`
   and `[Wake]` (`teamrig meet` and `teamrig owner wake` on a press). No model calls, so no tokens.

@@ -808,6 +808,8 @@ what it shows, run teamrig (see the
 The pane reads the register with teamrig's own read modules, copied into the plugin at a pinned teamrig commit,
 and a golden test holds its rows to what `teamrig list` prints. Besides the Meetings view, `[Meet]` and `[Wake]`, which run teamrig's CLI, it
 reads files only: the task list reads the register again when `teamrig events` (teamrig 0.504.0 or later)
-marks a document it draws, at most once every 5 seconds, else every 10 seconds; other views stat their files every
+marks a document it draws, at most once every 5 seconds, else every 10 seconds. One tab per team runs that follower
+as `teamrig events --publish`, which writes the team's documents to its state folder, and the other tabs read those
+files instead of a read each, taking over within 10 seconds once that tab closes; other views stat their files every
 3 seconds and re-read one when its size or time moved; and a 60 second tick moves the due and age labels on. Its state
 (the size, a pin) lives in the plugin's own store, never in the register.
