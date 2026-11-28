@@ -48,6 +48,7 @@ import { ARGUMENT_HINT, COMMAND, inlineReason, KEYS_WORDS, parsePaneArgs, TIE_HI
 import { bounded } from './bounded-run'
 import { NO_FEED } from './change-feed'
 import { DocumentSource } from './document-source'
+import { PublishedReader } from './published-documents'
 import { LiveRegister, pinKey, type LivePorts } from './live'
 import { Refresher } from './refresher'
 import { FollowedAsker, refollowIfMoved, registerSubject, type HeldDocuments } from './register-subject'
@@ -666,13 +667,18 @@ export const register: Register = on => {
       let source: LivePorts['source']
       let sessionsRead: () => SessionsRead | null = () => null
       let held: HeldDocuments = { heldRevision: () => null, asker: null }
+      // What the team's one `events --publish` writes for every tab (T5655): the reads take it in place of a run each,
+      // and a tab's follower hands over to it while it is live.
+      let published: PublishedReader | null = null
       if (places.kind === 'found') {
         const paths = registerPaths(places.dirs)
         const { team } = places
+        published = new PublishedReader(files, places.dirs.tasksDir)
         const documents = new DocumentSource(
           new TaskRegisterSource(files, paths, places.settings, team, new TreeGoals(files, paths.goals, team)),
           cli,
           { run: (argv, timeoutMs) => run(argv, { cwd: e.cwd, timeoutMs }) },
+          published,
         )
         source = documents
         held = documents
@@ -706,7 +712,16 @@ export const register: Register = on => {
       // The register reads again when teamrig's event stream marks a document it draws, else at the refresher's
       // tick. The follower runs the CLI the reads do, as whoever they last asked as, in the tab's folder.
       const asker = new FollowedAsker(held)
-      const feed = 'missing' in source ? NO_FEED : spawnFeed({ spawn: request => $.process.spawn({ ...request, cwd: e.cwd }), cli: () => cli.refind(), asker: () => asker.take() })
+      const reader = published
+      const feed =
+        'missing' in source || reader === null
+          ? NO_FEED
+          : spawnFeed({
+              spawn: request => $.process.spawn({ ...request, cwd: e.cwd }),
+              cli: () => cli.refind(),
+              asker: () => asker.take(),
+              isPublished: async () => (await reader.look(await $.clock.now())) !== null,
+            })
       const follows = new Refresher({ feed, every: (ms, fn) => $.clock.every(ms, fn) }, [registerSubject({ refresh: stream => started.refresh(stream), documents: held, asker, refollow: () => follows.refollow() })])
       refresher = follows
       pinning = {
