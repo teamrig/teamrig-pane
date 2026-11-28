@@ -9,9 +9,12 @@
 // unchanged document costs the start alone). The same tick reads a view whose last read failed, a view that also
 // draws from what no document serves (`polls`: the team's files beneath the documents), and picks up a view shown
 // without `viewChanged` being told. Each read is told the marks it was started for and whether the stream serves all
-// of its documents, so such a view folds its files without reading the documents the stream says did not move (T5655). A stream that ends is followed again after a wait that doubles from
-// RESTART_MIN_MS to RESTART_MAX_MS and starts over once a stream stayed open that long, so a follower that dies at
-// its start is not started every second. Runs nothing itself: reads and the stream are its ports.
+// of its documents, so such a view folds its files without reading the documents the stream says did not move
+// (T5655). A stream that ends is followed again after a wait that doubles from RESTART_MIN_MS to RESTART_MAX_MS and
+// starts over once a stream stayed open that long, so a follower that dies at its start is not started every second.
+// A stream that ended `handed-over` (another tab publishes the team's documents, T5655) waits no restart: each tick
+// follows again, so the tab takes over within POLL_MS of that publisher's end, and until then the tick reads every
+// view from its files. Runs nothing itself: reads and the stream are its ports.
 import type { Every } from './bounded-run'
 import type { ChangeFeed, DocumentMark, FeedEnd, FeedFrame, FeedHandle } from './change-feed'
 import type { Timer } from './live'
@@ -81,6 +84,8 @@ type Run = {
   steady: Timer | null
   /** Runs from a stream's end to its next follow; null while one is followed. */
   restart: Timer | null
+  /** True from a stream that ended `handed-over` to the next follow, which the tick starts (T5655). */
+  isHandedOver: boolean
   readonly problems: Set<string>
 }
 
@@ -128,6 +133,7 @@ export class Refresher {
       restartMs: RESTART_MIN_MS,
       steady: null,
       restart: null,
+      isHandedOver: false,
       problems: new Set(),
     }
     this.run = run
@@ -192,6 +198,7 @@ export class Refresher {
   private follow(run: Run): void {
     const stream = {}
     run.stream = stream
+    run.isHandedOver = false
     const isCurrent = (): boolean => this.run === run && run.stream === stream
     const documents = [...new Set(run.tracked.flatMap(tracked => tracked.subject.documents))]
     const handle = this.ports.feed.follow(documents, {
@@ -243,6 +250,12 @@ export class Refresher {
   private ended(run: Run, end: FeedEnd): void {
     this.unfollow(run)
     if (end === 'unavailable') return
+    // Another tab publishes the team's documents: the views read its files on the tick, and the tick's follow takes
+    // over once that one is gone, with no doubling wait while it lives.
+    if (end === 'handed-over') {
+      run.isHandedOver = true
+      return
+    }
     run.restart = this.once(run, run.restartMs, () => {
       run.restart = null
       this.follow(run)
@@ -251,6 +264,7 @@ export class Refresher {
   }
 
   private tick(run: Run): void {
+    if (run.isHandedOver) this.follow(run)
     for (const tracked of run.tracked) {
       const isUnserved = tracked.subject.documents.some(document => !run.served.has(document))
       if (!run.isLive || isUnserved || tracked.hasFailed || tracked.subject.polls) tracked.mustRead = true

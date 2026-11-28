@@ -2,6 +2,7 @@
 // a revision it does not hold, the first at once and later ones a gap after that read began; when shown, for a view
 // left stale while hidden; on the poll tick while no stream said hello, for a document the stream does not serve and
 // after a failed read. A stream that ends is followed again after a doubling wait, and nothing outlives a stop (T4760).
+// One handed over to another tab's publisher is followed again on each tick (T5655).
 import { describe, expect, test } from 'claude-code/testing'
 import type { Every } from '../hooks/bounded-run'
 import type { ChangeFeed, FeedEnd, FeedListener } from '../hooks/change-feed'
@@ -410,6 +411,26 @@ describe('Refresher', () => {
     expect(tasks.reads).toBeGreaterThan(50)
     refresher.stop()
     expect(feed.follows.map(followed => followed.isStopped)).toEqual([false, false, false, false])
+  })
+
+  test('a stream handed over to another tab waits no restart: each tick follows again and reads every view (T5655)', async () => {
+    const { tasks, inbox, feed, clock, refresher } = await live()
+    feed.endAtStart('handed-over')
+    feed.stream().onEnd('handed-over')
+    expect(refresher.feedState().isLive).toBe(false)
+    // live() left the clock GAP_MS in: the first tick is due at POLL_MS.
+    await clock.advance(POLL_MS - GAP_MS - 1)
+    expect(feed.follows.length).toBe(1)
+    await clock.advance(1)
+    expect([feed.follows.length, tasks.reads, inbox.reads]).toEqual([2, 2, 2])
+    await clock.advance(5 * POLL_MS)
+    expect([feed.follows.length, tasks.reads, inbox.reads]).toEqual([7, 7, 7])
+    // That publisher is gone: the tick's follow is this tab's, and once it says hello the tick reads nothing more.
+    feed.endAtStart(null)
+    await clock.advance(POLL_MS)
+    feed.stream().onFrame(hello(['tasks', 'r7'], ['inbox', 'r2']))
+    await clock.advance(3 * POLL_MS)
+    expect([feed.follows.length, tasks.reads, inbox.reads]).toEqual([8, 8, 8])
   })
 
   test('says why frames could not be read until a stream says hello', async () => {
