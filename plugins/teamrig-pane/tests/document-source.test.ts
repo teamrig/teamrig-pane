@@ -6,7 +6,8 @@ import { describe, expect, test } from 'claude-code/testing'
 import { TimeZone } from '../hooks/core/read/index'
 import { DocumentSource, READ_EVERY_MS, STREAM_READ_EVERY_MS, titledCards, type FileSource } from '../hooks/document-source'
 import type { PlanRead } from '../hooks/plan-document'
-import { parseDocument, type JsonRecord } from '../hooks/read-document'
+import type { PublishedIndex, PublishedPort, PublishedRead } from '../hooks/published-documents'
+import { parseDocument, type DocumentName, type JsonRecord } from '../hooks/read-document'
 import type { ReadPorts } from '../hooks/read-port'
 import { CONTROL_SHOWN } from '../hooks/shown-text'
 import type { FilePoll, PollInput } from '../hooks/source'
@@ -816,5 +817,142 @@ describe('titledCards', () => {
   test("a put-off card's time is drawn as data", () => {
     const cards: PlanRead['ownerCards'] = [{ session: 'api', due: [], later: [{ id: 'T1', until: 'Mon\u001b[2J', at: null }] }]
     expect(titledCards(cards, rows, TimeZone.UTC)['api']?.later[0]?.until).toBe(`Mon${CONTROL_SHOWN}[2J`)
+  })
+})
+
+/** A publisher's documents as the source reads them: the index looked at, each file by name, an unreadable one by its reason. */
+class FakePublished implements PublishedPort {
+  index: PublishedIndex | null = null
+  readonly files = new Map<string, JsonRecord | string>()
+  readonly reads: string[] = []
+
+  /** Publishes `documents` and marks each in a live index, with `inbox` marks by session. */
+  publish(documents: readonly JsonRecord[], inbox: Record<string, string | null> = {}): void {
+    for (const document of documents) this.files.set(String(document['document']), document)
+    const revisions = new Map(documents.map(document => [String(document['document']), String(document['revision'])]))
+    this.index = { at: NOW, revisions, inbox: new Map(Object.entries(inbox)) }
+  }
+
+  look(): Promise<PublishedIndex | null> {
+    return Promise.resolve(this.index)
+  }
+
+  document(name: DocumentName): Promise<PublishedRead> {
+    this.reads.push(name)
+    const file = this.files.get(name)
+    if (file === undefined || typeof file === 'string') return Promise.resolve({ kind: 'unreadable', reason: file ?? `no ${name} file` })
+    const read = parseDocument(file)
+    return Promise.resolve(read.kind === 'document' ? read : { kind: 'unreadable', reason: `no document in ${name}` })
+  }
+}
+
+/** The team-wide sessions a publisher writes: no `self`. */
+const PUBLISHED_SESSIONS = sessionsDocument('s-pub', { self: null })
+
+function publishedRig(): Rig & { published: FakePublished } {
+  const teamrig = new FakeTeamrig()
+  const files = new FakeFiles(BASE)
+  const published = new FakePublished()
+  return { teamrig, files, published, source: new DocumentSource(files, fixedCli(CLI), teamrig.ports, published) }
+}
+
+describe('DocumentSource: the published documents (T5655)', () => {
+  test('the first poll reads by runs; later a moved document is taken from its file, the area kept from the own read', async () => {
+    const { teamrig, published, source } = publishedRig()
+    published.publish([tasksDocument('t1', [task('T1')]), PUBLISHED_SESSIONS], { api: 'i1' })
+    await drawn(source)
+    expect(teamrig.taken()).toHaveLength(2)
+    expect(published.reads).toEqual([])
+    published.publish([tasksDocument('t9', [task('T9')]), PUBLISHED_SESSIONS], { api: 'i1' })
+    const taken = await drawn(source, { now: NOW + 1 })
+    expect(teamrig.asked).toEqual([])
+    expect(published.reads).toEqual(['tasks', 'sessions'])
+    expect(titles(taken)).toEqual(['T9 Title of T9'])
+    expect(taken.area).toBe('api')
+    expect(taken.areaName).toBe('shop-api')
+    expect(source.sessionsRead?.self).toEqual({ team: 'shop', session: 'api' })
+  })
+
+  test('nothing marked at another revision reads nothing and draws nothing new', async () => {
+    const { teamrig, published, source } = publishedRig()
+    published.publish([tasksDocument('t1', [task('T1'), task('T2', { owner: 'web' })])], { api: 'i1' })
+    await drawn(source)
+    teamrig.taken()
+    expect(await source.poll(input({ now: NOW + READ_EVERY_MS }))).toBeNull()
+    expect(teamrig.asked).toEqual([])
+    expect(published.reads).toEqual([])
+  })
+
+  test("the area's inbox marked at another revision is read by one run, once per mark", async () => {
+    const { teamrig, published, source } = publishedRig()
+    published.publish([], { api: 'i1' })
+    await drawn(source)
+    teamrig.taken()
+    teamrig.inboxes['api'] = inboxDocument('i2', 'api')
+    published.publish([], { api: 'i2' })
+    await drawn(source, { now: NOW + 1 })
+    expect(teamrig.taken()).toEqual([{ documents: ['inbox'], session: 'api', unless: 'inbox=i1', conversation: 'c-1' }])
+    expect(await source.poll(input({ now: NOW + 2 }))).toBeNull()
+    published.publish([], {})
+    await drawn(source, { now: NOW + 3 })
+    expect(teamrig.taken()).toHaveLength(1)
+    expect(await source.poll(input({ now: NOW + 4 }))).toBeNull()
+    expect(teamrig.asked).toEqual([])
+  })
+
+  test('a file that cannot be read is read by one run, its reason shown, and not tried again at that revision', async () => {
+    const { teamrig, published, source } = publishedRig()
+    published.publish([], { api: 'i1' })
+    await drawn(source)
+    teamrig.taken()
+    teamrig.tasks = tasksDocument('t2', [task('T5')])
+    published.publish([tasksDocument('t2', [task('T5')])], { api: 'i1' })
+    published.files.set('tasks', 'cannot read tasks.json: EBUSY')
+    const fell = await drawn(source, { now: NOW + 1 })
+    expect(teamrig.taken()).toEqual([{ documents: ['tasks'], session: 'api', unless: 'tasks=t1', conversation: 'c-1' }])
+    expect(titles(fell)).toEqual(['T5 Title of T5'])
+    expect(fell.problem).toContain('EBUSY')
+    // The index moves on to t3 while the run still serves t2: the file is tried once at t3, then not again.
+    published.publish([tasksDocument('t3', [task('T5')])], { api: 'i1' })
+    published.files.set('tasks', 'still locked')
+    published.reads.splice(0)
+    await drawn(source, { now: NOW + 2 })
+    expect(published.reads).toEqual(['tasks'])
+    expect(teamrig.taken()).toHaveLength(1)
+    expect(await source.poll(input({ now: NOW + 3 }))).toBeNull()
+    expect(published.reads).toEqual(['tasks'])
+    expect(teamrig.asked).toEqual([])
+  })
+
+  test('force, no live index, or STREAM_READ_EVERY_MS since the own read reads by runs', async () => {
+    const { teamrig, files, published, source } = publishedRig()
+    published.publish([], { api: 'i1' })
+    await drawn(source)
+    teamrig.taken()
+    await drawn(source, { now: NOW + 1, force: true })
+    expect(teamrig.taken()).toHaveLength(1)
+    published.index = null
+    files.next = BASE
+    await drawn(source, { now: NOW + 2 })
+    expect(teamrig.taken()).toHaveLength(1)
+    published.publish([], { api: 'i1' })
+    await drawn(source, { now: NOW + 2 + STREAM_READ_EVERY_MS })
+    expect(teamrig.taken()).toHaveLength(1)
+    expect(published.reads).toEqual([])
+  })
+
+  test('a plan past its validUntil is read by one run, at most once per READ_EVERY_MS', async () => {
+    const { teamrig, published, source } = publishedRig()
+    const validUntil = NOW + 1_000
+    teamrig.plan = planDocument('p1', [planned('T1')], { validUntil: new Date(validUntil).toISOString() })
+    published.publish([], { api: 'i1' })
+    await drawn(source)
+    teamrig.taken()
+    expect(await source.poll(input({ now: validUntil - 1 }))).toBeNull()
+    await drawn(source, { now: validUntil })
+    expect(teamrig.taken()).toEqual([{ documents: ['plan'], session: 'api', unless: null, conversation: 'c-1' }])
+    expect(await source.poll(input({ now: validUntil + READ_EVERY_MS - 1 }))).toBeNull()
+    await drawn(source, { now: validUntil + READ_EVERY_MS })
+    expect(teamrig.taken()).toHaveLength(1)
   })
 })

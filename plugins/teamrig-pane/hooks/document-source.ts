@@ -7,7 +7,12 @@
 // numbers are read). A title is drawn from
 // a document's row or not at all: an owner card whose task the rows lack is left out, and until the first tasks
 // document is read the list is empty under the reason, never the fold's rows. A failed run, or a document that
-// cannot be read, keeps what was last drawn and names why. Runs the CLI only; no model calls.
+// cannot be read, keeps what was last drawn and names why.
+// While one `teamrig events --publish` keeps the team's documents written (published-documents.ts, T5655), a poll
+// takes each document that moved from its file instead of starting a run: only the area's inbox, which the publisher
+// marks but does not write, a file that cannot be read, and a plan past its validUntil still start one, besides one
+// whole read each STREAM_READ_EVERY_MS. The published documents are the team's, with no `self`, so the area keeps
+// coming from the pane's own reads. Runs the CLI and reads files only; no model calls.
 import { configOf, type SettingsRead } from './config-document'
 import { Held } from './held-document'
 import { isHeldFinished } from './done'
@@ -15,10 +20,11 @@ import { inboxShown } from './inbox'
 import { inboxOf, type InboxRead } from './inbox-document'
 import { laterWords } from './owner-cards'
 import { planOf, type PlanRead } from './plan-document'
+import type { PublishedIndex, PublishedPort } from './published-documents'
 import type { DocumentName, ReadDocument } from './read-document'
 import { readDocuments, type ReadAsker, type ReadPorts } from './read-port'
 import { nameOf, leadsOf } from './session-roster'
-import { sessionsOf, type SessionsRead } from './sessions-document'
+import { sessionsOf, type SessionPlace, type SessionsRead } from './sessions-document'
 import { shownText } from './shown-text'
 import { stepsOf } from './steps-document'
 import { joinedProblems, type FilePoll, type PollInput } from './source'
@@ -122,11 +128,27 @@ export class DocumentSource implements SnapshotSource {
   private runProblems: readonly string[] = []
   /** Who the last run that answered asked as; null before one did. */
   private lastAsker: ReadAsker | null = null
+  /** The team's published documents; null where the pane reads only through runs. */
+  private readonly published: PublishedPort | null
+  /**
+   * The conversation's own session, from the newest sessions document a run read whole: a published one is the
+   * team's, its `self` null, so the area is never taken from it.
+   */
+  private ownSelf: SessionPlace | null = null
+  /** The index revision each published file that could not be read was at: a run read it, and that file is not tried again until it moves. */
+  private readonly fellBack = new Map<PolledName, string>()
+  /** The area and index revision a run last read the inbox for: one the index marks the same is not read again. */
+  private inboxAsk: string | null = null
+  /** When a run last read a plan past its validUntil, which the publisher does not rebuild on the clock; null for never. */
+  private planAskedAt: number | null = null
+  /** What the last poll that took published documents could not take, shown with that poll's snapshot. */
+  private publishedProblems: readonly string[] = []
 
-  constructor(files: FileSource, cli: CliSource, ports: ReadPorts) {
+  constructor(files: FileSource, cli: CliSource, ports: ReadPorts, published: PublishedPort | null = null) {
     this.files = files
     this.cli = cli
     this.ports = ports
+    this.published = published
     this.held = { tasks: this.tasks, inbox: this.inbox, sessions: this.sessions, config: this.config, plan: this.plan, steps: this.steps }
   }
 
@@ -137,7 +159,8 @@ export class DocumentSource implements SnapshotSource {
 
   /** The sessions document last read, for a caller that looks a session up by a typed word; null before one is. */
   get sessionsRead(): SessionsRead | null {
-    return this.sessions.value
+    const sessions = this.sessions.value
+    return sessions === null ? null : { ...sessions, self: this.ownSelf }
   }
 
   /** The config document last read; null before one is. */
@@ -188,9 +211,92 @@ export class DocumentSource implements SnapshotSource {
     if (moved !== null) this.base = moved.snapshot
     const base = this.base
     if (base === null) return null
+    const index = await this.publishedIndex(input)
+    if (index !== null) {
+      const isTaken = await this.takePublished(index, base.team, input)
+      return isTaken || moved !== null ? this.drawn(base, input) : null
+    }
+    this.publishedProblems = []
     if (this.isReadDue(moved, input)) await this.read(base.team, input)
     else if (moved === null) return null
     return this.drawn(base, input)
+  }
+
+  /**
+   * The live publisher's index, when this poll may take the published documents: not on `force`, and only after a
+   * run read them whole within STREAM_READ_EVERY_MS, which gives the area and the interface served. Null otherwise.
+   */
+  private async publishedIndex(input: PollInput): Promise<PublishedIndex | null> {
+    const readAt = this.readAt
+    if (this.published === null || input.force === true || readAt === null || input.now - readAt >= STREAM_READ_EVERY_MS) return null
+    return this.published.look(input.now)
+  }
+
+  /** The published documents this poll may take: the steps only from a teamrig that serves them. */
+  private get publishedNames(): readonly PolledName[] {
+    return [...ALWAYS, PLAN, ...(this.servesSteps ? ['steps' as const] : [])]
+  }
+
+  /**
+   * Takes each document `index` marks at another revision than the one held from its file. One run reads what the
+   * files cannot serve: the area's inbox when the index marks it at another revision than the one held (once per
+   * revision marked), each file that could not be read (once per revision), and a plan past its validUntil (once per
+   * READ_EVERY_MS). True when anything was taken.
+   */
+  private async takePublished(index: PublishedIndex, team: string | null, input: PollInput): Promise<boolean> {
+    const published = this.published
+    if (published === null) return false
+    const problems: string[] = []
+    const fallback: PolledName[] = []
+    let isTaken = false
+    let minor = -1
+    for (const name of this.publishedNames) {
+      const revision = index.revisions.get(name)
+      if (revision === undefined || revision === this.heldRevision(name) || this.fellBack.get(name) === revision) continue
+      const read = await published.document(name)
+      if (read.kind === 'unreadable') {
+        problems.push(read.reason)
+        this.fellBack.set(name, revision)
+        fallback.push(name)
+        continue
+      }
+      this.held[name].take(read.document)
+      this.fellBack.delete(name)
+      isTaken = true
+      minor = Math.max(minor, read.document.interface.minor)
+    }
+    if (minor >= 0) this.servedMinor = minor
+    if (this.isPlanExpired(input.now) && !fallback.includes(PLAN)) {
+      this.planAskedAt = input.now
+      fallback.push(PLAN)
+    }
+    const place = this.placeOf(team, input.pinned)
+    const area = place.areaName === null ? null : place.area
+    const names: PolledName[] = [...(this.isInboxDue(index, area) ? ['inbox' as const] : []), ...fallback]
+    if (names.length > 0 && (await this.run(names, area, input, problems))) isTaken = true
+    this.publishedProblems = [...new Set(problems)]
+    return isTaken
+  }
+
+  /** Whether the plan held went past its validUntil and no run read it within READ_EVERY_MS. */
+  private isPlanExpired(now: number): boolean {
+    const validUntil = this.plan.value?.validUntil ?? null
+    const askedAt = this.planAskedAt
+    return validUntil !== null && now >= validUntil && (askedAt === null || now - askedAt >= READ_EVERY_MS)
+  }
+
+  /**
+   * Whether `area`'s inbox is read now: the index marks it at another revision than the one held for it, or marks
+   * none, and no run read it for that mark yet.
+   */
+  private isInboxDue(index: PublishedIndex, area: string | null): boolean {
+    if (area === null) return false
+    const revision = index.inbox.get(area) ?? null
+    const held = this.inbox.value?.session.id === area ? this.inbox.revision : null
+    const ask = `${area}\n${revision ?? ''}`
+    if ((revision !== null && revision === held) || ask === this.inboxAsk) return false
+    this.inboxAsk = ask
+    return true
   }
 
   /**
@@ -276,6 +382,7 @@ export class DocumentSource implements SnapshotSource {
     for (const [name, document] of result.documents) {
       this.held[name].take(document)
       minor = Math.max(minor, document.interface.minor)
+      if (name === 'sessions' && !document.isUnchanged && this.sessions.trouble === null) this.ownSelf = this.sessions.value?.self ?? null
     }
     if (minor >= 0) this.servedMinor = minor
     return true
@@ -300,7 +407,7 @@ export class DocumentSource implements SnapshotSource {
 
   private placeOf(team: string | null, pinned: string | null): Place {
     const sessions = this.sessions.value
-    const self = sessions?.self ?? null
+    const self = this.ownSelf
     const area = pinned ?? (self !== null && self.team === team ? self.session : null)
     const areaName = area === null || team === null || sessions === null ? null : nameOf(sessions, team, area)
     return { area, areaName }
@@ -360,6 +467,7 @@ export class DocumentSource implements SnapshotSource {
       problem: joinedProblems([
         base.problem,
         ...this.runProblems,
+        ...this.publishedProblems,
         ...this.tasks.lines,
         ...this.sessions.lines,
         ...this.config.lines,
