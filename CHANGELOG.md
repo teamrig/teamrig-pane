@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.88.0](https://github.com/teamrig/teamrig-pane/compare/teamrig-pane-v0.87.0...teamrig-pane-v0.88.0) (2026-11-29)
+
+
+### Features
+
+* **pane:** a document source given days asks a teamrig of tasks 1.12 for only those finished tasks (T5838) ([1121e91](https://github.com/teamrig/teamrig-pane/commit/1121e91dd1f0b7e9bed9ecf066f9736664a6d78e))
+* **pane:** a read can ask tasks for the finished tasks of the last n days (T5838) ([0e0f9ce](https://github.com/teamrig/teamrig-pane/commit/0e0f9cef17114608c1aaa96b73d84b8883a4725d))
+* **pane:** a stream handed over follows again on each tick, no restart wait (T5655) ([51a960f](https://github.com/teamrig/teamrig-pane/commit/51a960ffd46b13067b585d7de74f8a68d840f2ed))
+* **pane:** one tab per team publishes the documents, the others hand over to it (T5655) ([a937af5](https://github.com/teamrig/teamrig-pane/commit/a937af5a64b272e582637b315d6e10a1621172a9))
+* **pane:** read the team's documents a publisher wrote, with its index (T5655) ([f4f082b](https://github.com/teamrig/teamrig-pane/commit/f4f082bc40889a435d9a40c9592d8555a5f76135))
+* **pane:** take moved documents from a live publisher's files instead of a read each (T5655) ([49337c3](https://github.com/teamrig/teamrig-pane/commit/49337c300982e72c70507be07430792fa35990ca))
+
+
+### Performance Improvements
+
+* **pane:** teamrig ui reads finished tasks only within the days it draws them (T5838) ([b936b45](https://github.com/teamrig/teamrig-pane/commit/b936b450ef69132d63fad40bf3388f0898eb31e4))
+
 ## [0.87.0](https://github.com/teamrig/teamrig-pane/compare/teamrig-pane-v0.86.0...teamrig-pane-v0.87.0) (2026-11-28)
 
 
