@@ -34,6 +34,17 @@ the rules that apply on every turn, and the project skills in `.claude/skills/` 
 - **Typed code with no casts**: no `any`, no `as unknown as`; narrow `unknown` with a type guard.
 - When a step in a skill turns out wrong, fix the skill in the same pull request.
 
+## Contributor License Agreement (CLA)
+teamrig-pane is licensed under the [Apache License 2.0](LICENSE), and the agreement does not change that. Before a
+pull request is merged, its author signs the teamrig Individual Contributor License Agreement, which grants the
+maintainer the rights to use the contribution in the teamrig projects. One agreement covers both teamrig/teamrig and
+teamrig/teamrig-pane.
+
+You sign once, in the browser. On your first pull request the `license/cla` check stays pending and a comment links
+to the agreement; read it, sign in with the GitHub account that made the commits, and the check passes on this and
+later pull requests. The account holder signs, never an AI agent working in that account. If the agreement's text
+changes, the check asks you to sign the new version.
+
 ## Sign-off (DCO)
 Every commit must carry a `Signed-off-by:` line that matches the commit author, certifying the
 [Developer Certificate of Origin 1.1](https://developercertificate.org/). Add it with:
