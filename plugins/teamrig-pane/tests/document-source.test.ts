@@ -19,6 +19,7 @@ import {
   AN_HOUR_AGO,
   askedOf,
   configDocument,
+  finishedWithinOf,
   inboxDocument,
   planDocument,
   planned,
@@ -40,6 +41,9 @@ const UNKNOWN_PLAN = 'unknown document "plan"; the documents are tasks, inbox, s
 /** What a teamrig older than interface 1.9 answers a run that names the steps. */
 const UNKNOWN_STEPS = 'unknown document "steps"; the documents are tasks, inbox, sessions, config, plan, stats'
 
+/** What a teamrig older than interface 1.12 answers a run that names `--finished-within`. */
+const UNKNOWN_FINISHED_WITHIN = 'unknown flag --finished-within'
+
 /**
  * A teamrig answering `read` by the words asked: each document as it stands, `unchanged` for one asked with the
  * revision it is at, a session's own inbox, and a refusal of the whole run for a session with no inbox here.
@@ -55,18 +59,31 @@ class FakeTeamrig {
   steps: JsonRecord | null = null
   /** Answers every run in place of the documents, an Error by rejecting; null: the documents. */
   broken: CliRun | Error | null = null
+  /** Whether it takes `--finished-within` (interface 1.12); an older teamrig refuses a run that names it. */
+  takesFinishedWithin = false
   readonly asked: Asked[] = []
+  /** The `--finished-within` each run named, in the order of `asked`; null for none. */
+  readonly finishedWithin: (string | null)[] = []
   readonly ports: ReadPorts
 
   constructor() {
     this.ports = {
       run: argv => {
         const asked = askedOf(argv)
+        const within = finishedWithinOf(argv)
         this.asked.push(asked)
+        this.finishedWithin.push(within)
         if (this.broken instanceof Error) return Promise.reject(this.broken)
+        if (within !== null && !this.takesFinishedWithin) return Promise.resolve(refused(UNKNOWN_FINISHED_WITHIN))
+        if (within !== null && !asked.documents.includes('tasks')) return Promise.resolve(refused('--finished-within narrows tasks, and this run does not ask for tasks'))
         return Promise.resolve(this.broken ?? this.answer(asked))
       },
     }
+  }
+
+  /** The `--finished-within` of each run since the last call. */
+  narrowed(): (string | null)[] {
+    return this.finishedWithin.splice(0)
   }
 
   /** The runs asked since the last call. */
@@ -166,10 +183,10 @@ class FakeFiles implements FileSource {
 
 type Rig = { teamrig: FakeTeamrig; files: FakeFiles; source: DocumentSource }
 
-function rig(first: Snapshot | Error | null = BASE, cli: TeamrigCli = CLI): Rig {
+function rig(first: Snapshot | Error | null = BASE, cli: TeamrigCli = CLI, finishedWithinDays: number | null = null): Rig {
   const teamrig = new FakeTeamrig()
   const files = new FakeFiles(first)
-  return { teamrig, files, source: new DocumentSource(files, fixedCli(cli), teamrig.ports) }
+  return { teamrig, files, source: new DocumentSource(files, fixedCli(cli), teamrig.ports, null, finishedWithinDays) }
 }
 
 function input(over: Partial<PollInput> = {}): PollInput {
@@ -791,6 +808,92 @@ describe('DocumentSource: the steps', () => {
     expect(snapshot.steps.map(step => step.id)).toEqual(['config-format'])
     expect(snapshot.problem).toContain('hooks-move (command)')
     expect(source.heldRevision('steps')).toBe('st2')
+  })
+})
+
+/**
+ * The fake teamrig as interface 1.12 serves it: the tasks at 1.12, taking `--finished-within`, and the steps, which
+ * every teamrig from 1.9 serves (the source reads one interface for the whole teamrig, the highest a document says).
+ */
+function takingFinishedWithin(teamrig: FakeTeamrig): void {
+  servingSteps(teamrig)
+  teamrig.tasks = { ...teamrig.tasks, interface: '1.12' }
+  teamrig.takesFinishedWithin = true
+}
+
+describe('DocumentSource: the finished tasks read (T5838)', () => {
+  test('a teamrig of interface 1.12 is asked for the finished tasks of the days given from the read after it says so', async () => {
+    const { teamrig, source } = rig(BASE, CLI, 8)
+    takingFinishedWithin(teamrig)
+    await drawn(source)
+    // The first read learns the area and the interface; its second run, of the inbox and the steps alone, prints no
+    // tasks, so its lower minor leaves the flag on for the next read.
+    expect(runs(teamrig)).toEqual([
+      ['tasks sessions config plan', null],
+      ['inbox steps', 'api'],
+    ])
+    expect(teamrig.narrowed()).toEqual([null, null])
+    const snapshot = await drawn(source, { force: true })
+    expect(runs(teamrig)).toEqual([['tasks sessions config inbox plan steps', 'api']])
+    expect(teamrig.narrowed()).toEqual(['8'])
+    expect(snapshot.problem).toBeNull()
+  })
+
+  test('a second run without tasks names no days, which teamrig refuses on a run that asks for no tasks', async () => {
+    const { teamrig, source } = rig(BASE, CLI, 8)
+    takingFinishedWithin(teamrig)
+    await drawn(source)
+    teamrig.taken()
+    teamrig.narrowed()
+    // A refused plan sends the read to the retry, which drops the steps: the second run asks them on their own.
+    teamrig.plan = null
+    const snapshot = await drawn(source, { force: true })
+    expect(runs(teamrig)).toEqual([
+      ['tasks sessions config inbox plan steps', 'api'],
+      ['tasks sessions config inbox', 'api'],
+      ['steps', 'api'],
+    ])
+    expect(teamrig.narrowed()).toEqual(['8', null, null])
+    expect(snapshot.steps.map(step => step.id)).toEqual(['config-format'])
+  })
+
+  test('a teamrig older than 1.12 is never asked, so its runs are never refused for it', async () => {
+    const { teamrig, source } = rig(BASE, CLI, 8)
+    await drawn(source)
+    const second = await drawn(source, { force: true })
+    expect(teamrig.narrowed()).toEqual([null, null, null])
+    expect(second.problem).toBeNull()
+  })
+
+  test('a teamrig moved back below 1.12 is read by the retry, which drops the days, and the next read stops asking', async () => {
+    const { teamrig, source } = rig(BASE, CLI, 8)
+    takingFinishedWithin(teamrig)
+    await drawn(source)
+    teamrig.taken()
+    teamrig.narrowed()
+    teamrig.tasks = { ...teamrig.tasks, interface: '1.0' }
+    teamrig.plan = planDocument('p1', [planned('T1')])
+    teamrig.steps = null
+    teamrig.takesFinishedWithin = false
+    const refusedOnce = await drawn(source, { force: true })
+    expect(runs(teamrig)).toEqual([
+      ['tasks sessions config inbox plan steps', 'api'],
+      ['tasks sessions config inbox', 'api'],
+    ])
+    expect(teamrig.narrowed()).toEqual(['8', null])
+    expect(refusedOnce.tasks.map(row => row.id)).toEqual(['T1', 'T2'])
+    expect(refusedOnce.problem).toBe(`REFUSED ${UNKNOWN_FINISHED_WITHIN}`)
+    const next = await drawn(source, { force: true })
+    expect(teamrig.narrowed()).toEqual([null])
+    expect(next.problem).toBeNull()
+  })
+
+  test('a source given no days never asks, whatever the teamrig serves', async () => {
+    const { teamrig, source } = rig()
+    takingFinishedWithin(teamrig)
+    await drawn(source)
+    await drawn(source, { force: true })
+    expect(teamrig.narrowed().every(within => within === null)).toBe(true)
   })
 })
 

@@ -22,7 +22,7 @@ import { laterWords } from './owner-cards'
 import { planOf, type PlanRead } from './plan-document'
 import type { PublishedIndex, PublishedPort } from './published-documents'
 import type { DocumentName, ReadDocument } from './read-document'
-import { readDocuments, type ReadAsker, type ReadPorts } from './read-port'
+import { readDocuments, type ReadAsker, type ReadNarrowing, type ReadPorts } from './read-port'
 import { nameOf, leadsOf } from './session-roster'
 import { sessionsOf, type SessionPlace, type SessionsRead } from './sessions-document'
 import { shownText } from './shown-text'
@@ -65,6 +65,9 @@ const ALWAYS: readonly PolledName[] = ['tasks', 'sessions', 'config']
 
 /** The interface minor that first serves the `steps` document: an older teamrig refuses a whole run that names it. */
 export const STEPS_MINOR = 9
+
+/** The interface minor that first takes `--finished-within`: an older teamrig refuses a whole run that names it. */
+export const FINISHED_WITHIN_MINOR = 12
 
 /** What one run asks for: the documents of every read, the inbox when a session is named, then the plan and the steps. */
 function namesAsked(session: string | null, withPlan: boolean, withSteps: boolean): PolledName[] {
@@ -118,6 +121,12 @@ export class DocumentSource implements SnapshotSource {
    * only from STEPS_MINOR on, since naming it to an older teamrig would refuse the whole run.
    */
   private servedMinor = -1
+  /**
+   * The interface minor of the last tasks document taken; -1 before one was. `--finished-within` narrows tasks, so
+   * only a tasks document says whether it is taken: a later run of the other documents alone (the inbox, the steps)
+   * says nothing about it, and its minor must not turn the flag off.
+   */
+  private tasksMinor = -1
   /** The file source's last snapshot: a poll of it answers null while nothing it reads moved. */
   private base: FoldSnapshot | null = null
   /** When the documents were last asked for; null before the first read. */
@@ -143,18 +152,30 @@ export class DocumentSource implements SnapshotSource {
   private planAskedAt: number | null = null
   /** What the last poll that took published documents could not take, shown with that poll's snapshot. */
   private publishedProblems: readonly string[] = []
+  /**
+   * How many days back a run asks `tasks` to serve done and dropped tasks (`--finished-within`); null asks for every
+   * one. Asked only of a teamrig whose last tasks document said it takes the flag (FINISHED_WITHIN_MINOR).
+   */
+  private readonly finishedWithinDays: number | null
 
-  constructor(files: FileSource, cli: CliSource, ports: ReadPorts, published: PublishedPort | null = null) {
+  constructor(files: FileSource, cli: CliSource, ports: ReadPorts, published: PublishedPort | null = null, finishedWithinDays: number | null = null) {
     this.files = files
     this.cli = cli
     this.ports = ports
     this.published = published
+    this.finishedWithinDays = finishedWithinDays
     this.held = { tasks: this.tasks, inbox: this.inbox, sessions: this.sessions, config: this.config, plan: this.plan, steps: this.steps }
   }
 
   /** Whether the teamrig that last answered serves the steps document. */
   private get servesSteps(): boolean {
     return this.servedMinor >= STEPS_MINOR
+  }
+
+  /** What a run narrows `tasks` to: the finished tasks of `finishedWithinDays`, once the last tasks document said the flag is taken. */
+  private get narrowing(): ReadNarrowing {
+    const days = this.finishedWithinDays
+    return days !== null && this.tasksMinor >= FINISHED_WITHIN_MINOR ? { finishedWithin: days } : {}
   }
 
   /** The sessions document last read, for a caller that looks a session up by a typed word; null before one is. */
@@ -264,6 +285,7 @@ export class DocumentSource implements SnapshotSource {
       this.fellBack.delete(name)
       isTaken = true
       minor = Math.max(minor, read.document.interface.minor)
+      if (name === 'tasks') this.tasksMinor = read.document.interface.minor
     }
     if (minor >= 0) this.servedMinor = minor
     if (this.isPlanExpired(input.now) && !fallback.includes(PLAN)) {
@@ -340,6 +362,9 @@ export class DocumentSource implements SnapshotSource {
    * The steps ride it too once a run's documents said the teamrig serves them (interface STEPS_MINOR); the retries
    * drop them with the plan. A read that first learns the teamrig serves them, or is answered only by a retry, asks
    * for them in the second run, with the inbox when that is due too.
+   *
+   * The first run narrows the finished tasks served once the teamrig said it takes `--finished-within`
+   * (FINISHED_WITHIN_MINOR); the retries drop it with the plan, so a teamrig moved back past that minor is still read.
    */
   private async read(team: string | null, input: PollInput): Promise<void> {
     this.readAt = input.now
@@ -349,29 +374,32 @@ export class DocumentSource implements SnapshotSource {
     let asked = known.areaName === null ? null : known.area
     const withSteps = this.servesSteps
     let isStepsAsked = withSteps
-    let isRead = await this.run(namesAsked(asked, true, withSteps), asked, input, problems)
+    let isRead = await this.run(namesAsked(asked, true, withSteps), asked, input, problems, this.narrowing)
     if (!isRead) {
       isStepsAsked = false
-      isRead = await this.run(namesAsked(asked, false, false), asked, input, problems)
+      isRead = await this.run(namesAsked(asked, false, false), asked, input, problems, {})
     }
     if (!isRead && asked !== null) {
       asked = null
-      isRead = await this.run(namesAsked(null, false, false), null, input, problems)
+      isRead = await this.run(namesAsked(null, false, false), null, input, problems, {})
     }
     if (isRead) {
       const now = this.placeOf(team, input.pinned)
       const isInboxDue = now.area !== null && now.areaName !== null && now.area !== asked
       const second: PolledName[] = [...(isInboxDue ? ['inbox' as const] : []), ...(!isStepsAsked && this.servesSteps ? ['steps' as const] : [])]
-      if (second.length > 0) await this.run(second, isInboxDue ? now.area : asked, input, problems)
+      if (second.length > 0) await this.run(second, isInboxDue ? now.area : asked, input, problems, {})
     }
     this.runProblems = [...new Set(problems)]
   }
 
-  /** One run for `names` as `session`; false when it answered no document, its reason added to `problems`. */
-  private async run(names: readonly PolledName[], session: string | null, input: PollInput, problems: string[]): Promise<boolean> {
+  /**
+   * One run for `names` as `session`, narrowed by `narrowing` (the source's own, `this.narrowing`, unless the caller
+   * drops it); false when it answered no document, its reason added to `problems`.
+   */
+  private async run(names: readonly PolledName[], session: string | null, input: PollInput, problems: string[], narrowing: ReadNarrowing = this.narrowing): Promise<boolean> {
     const asks = names.map(name => ({ name, held: this.revisionOf(name, session, input.now) }))
     const asker: ReadAsker = { session, conversation: input.claudeSession }
-    const result = await readDocuments(this.cli.current(), this.ports, asks, asker)
+    const result = await readDocuments(this.cli.current(), this.ports, asks, asker, narrowing)
     if (result.kind === 'failed') {
       problems.push(result.reason)
       return false
@@ -382,6 +410,7 @@ export class DocumentSource implements SnapshotSource {
     for (const [name, document] of result.documents) {
       this.held[name].take(document)
       minor = Math.max(minor, document.interface.minor)
+      if (name === 'tasks') this.tasksMinor = document.interface.minor
       if (name === 'sessions' && !document.isUnchanged && this.sessions.trouble === null) this.ownSelf = this.sessions.value?.self ?? null
     }
     if (minor >= 0) this.servedMinor = minor
