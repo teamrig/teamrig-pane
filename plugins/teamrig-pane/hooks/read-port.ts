@@ -46,9 +46,10 @@ export type ReadAsker = { readonly session: string | null; readonly conversation
 
 /**
  * What a read narrows its documents to, each left to teamrig's default when absent: `team`, a team above the
- * caller's (the CLI's `--team`); `owner`, one session's tasks (`--owner`); `range`, the days `stats` counts (`--range`).
+ * caller's (the CLI's `--team`); `owner`, one session's tasks (`--owner`); `range`, the days `stats` counts (`--range`);
+ * `finishedWithin`, how many days back `tasks` serves done and dropped tasks (`--finished-within`, interface 1.12).
  */
-export type ReadNarrowing = { readonly team?: string; readonly owner?: string; readonly range?: StatsRange }
+export type ReadNarrowing = { readonly team?: string; readonly owner?: string; readonly range?: StatsRange; readonly finishedWithin?: number }
 
 export type ReadPorts = {
   /** Runs `argv`, the teamrig CLI and its words (teamrig-cli.ts cliArgv); rejects when it cannot start or outlasts `timeoutMs`. */
@@ -87,8 +88,9 @@ export function askerWords(asker: ReadAsker): string[] {
 
 /**
  * The CLI's words for one read of `asks` as `asker`. The revisions held go in one `--unless`, a comma list: teamrig's
- * parser refuses a flag given twice. `narrowing` adds a flag for each of its fields given, and `page` asks for one
- * page of `tasks`.
+ * parser refuses a flag given twice. `narrowing` adds a flag for each of its fields given, `finishedWithin` only to a
+ * run that asks for `tasks` (teamrig refuses the whole run otherwise, as a paged read's run of the other documents
+ * would be), and `page` asks for one page of `tasks`.
  */
 export function readWords(asks: readonly ReadAsk[], asker: ReadAsker, narrowing: ReadNarrowing = {}, page: TasksPageAsk | null = null): string[] {
   const words = ['read', ...asks.map(ask => ask.name), '--json']
@@ -98,6 +100,7 @@ export function readWords(asks: readonly ReadAsk[], asker: ReadAsker, narrowing:
   if (narrowing.team !== undefined) words.push('--team', narrowing.team)
   if (narrowing.owner !== undefined) words.push('--owner', narrowing.owner)
   if (narrowing.range !== undefined) words.push('--range', narrowing.range)
+  if (narrowing.finishedWithin !== undefined && asks.some(ask => ask.name === 'tasks')) words.push('--finished-within', String(narrowing.finishedWithin))
   if (page !== null) {
     words.push('--max-bytes', String(page.maxBytes))
     if (page.after !== null) words.push('--after', page.after)
