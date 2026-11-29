@@ -77,6 +77,11 @@ describe('readWords', () => {
     expect(readWords(stats, UNTIED, {})).toEqual(readWords(stats, UNTIED))
   })
 
+  test('narrows the finished tasks served only on a run that asks for tasks, which teamrig refuses otherwise (T5838)', () => {
+    expect(readWords(WHOLE, UNTIED, { finishedWithin: 8 })).toEqual(['read', 'tasks', 'inbox', '--json', '--conversation', 'c-1', '--finished-within', '8'])
+    expect(readWords([{ name: 'inbox', held: null }], UNTIED, { finishedWithin: 8 })).toEqual(['read', 'inbox', '--json', '--conversation', 'c-1'])
+  })
+
   test('with one revision held the flag names it alone', () => {
     expect(readWords([{ name: 'tasks', held: 'r7' }, { name: 'inbox', held: null }], UNTIED)).toEqual(['read', 'tasks', 'inbox', '--json', '--unless', 'tasks=r7', '--conversation', 'c-1'])
   })
@@ -245,6 +250,18 @@ describe('readDocuments past one run (T5464)', () => {
       cliArgv(CLI.main, ['read', 'inbox', '--json', ...asker]),
       cliArgv(CLI.main, ['read', 'tasks', '--json', ...asker, '--max-bytes', PAGE_BYTES]),
       cliArgv(CLI.main, ['read', 'tasks', '--json', ...asker, '--max-bytes', PAGE_BYTES, '--after', 'T2']),
+    ])
+  })
+
+  test('every page keeps the finished tasks narrowed, and the run of the other documents names none (T5838)', async () => {
+    const ports = scriptedPorts(CUT, ok(INBOX), ok(page('r8', ['T1'], 'T1')), ok(page('r8', ['T2'], null)))
+    expect(servedIds(await readDocuments(CLI, ports, WHOLE, UNTIED, { finishedWithin: 8 }))).toEqual(['T1', 'T2'])
+    const within = ['--finished-within', '8']
+    expect(ports.runs.map(run => run.argv)).toEqual([
+      cliArgv(CLI.main, ['read', 'tasks', 'inbox', '--json', '--conversation', 'c-1', ...within]),
+      cliArgv(CLI.main, ['read', 'inbox', '--json', '--conversation', 'c-1']),
+      cliArgv(CLI.main, ['read', 'tasks', '--json', '--conversation', 'c-1', ...within, '--max-bytes', PAGE_BYTES]),
+      cliArgv(CLI.main, ['read', 'tasks', '--json', '--conversation', 'c-1', ...within, '--max-bytes', PAGE_BYTES, '--after', 'T1']),
     ])
   })
 
