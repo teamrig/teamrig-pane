@@ -11,7 +11,9 @@ import { parseLastTyped } from '../ui/last-typed'
 import type { RunInit } from '../ui/processes'
 import { NO_TEAM_FRONT } from '../ui/program'
 import { NO_TEAM_PROBLEM, TeamFront, uiArgs, uiCli, UI_CONVERSATION, withNode, withTeam, type UiArgs } from '../ui/team-front'
+import { HELD_DAYS } from '../hooks/done'
 import { fakeRead } from './fake-read'
+import { askedOf, finishedWithinOf } from './served-documents'
 import { HOUR, MemoryFiles, NOW, createLine, statusLine } from './fixtures'
 
 const HOME = '/Homes/tester'
@@ -75,6 +77,8 @@ type RigOptions = {
   readonly store?: MemoryStore
   /** The last-typed file's text at the start; none when not given. */
   readonly lastTyped?: string
+  /** The interface the fake teamrig's `tasks` document says it serves; its default (1.6) when not given. */
+  readonly tasksInterface?: string
 }
 
 /** A store whose every write fails, as one past its quota would. */
@@ -96,7 +100,7 @@ function rig(options: RigOptions = {}): Rig {
   const cwd = options.cwd ?? '/work'
   const folders = async (path: string): Promise<string[]> => (path === TEAMS ? ['shop', 'web'] : [])
   const env: Readonly<Record<string, string>> = { TEAMRIG_CLI: CLI_SCRIPT, TEAMRIG_NODE: NODE, ...options.env }
-  const read = fakeRead({ env: {}, files, folders, home: HOME, cwd, machineZone: 'UTC' }, () => NOW)
+  const read = fakeRead({ env: {}, files, folders, home: HOME, cwd, machineZone: 'UTC' }, () => NOW, options.tasksInterface)
   const store = options.store ?? new MemoryStore(INITIAL_STATE)
   const { envError } = options
   const runs: Ran[] = []
@@ -252,6 +256,35 @@ describe("the UI's team", () => {
     expect(runs.some(ran => ran.argv.includes('events'))).toBe(false)
     expect(await taskIds()).toEqual(['T1', 'T2', 'T3'])
     team.stop()
+  })
+
+  /** Starts the UI, moves the register and runs the refresher's tick: the argv of every run, and the runs at start. */
+  async function tickedRuns(tasksInterface: string): Promise<{ argvs: readonly (readonly string[])[]; atStart: number }> {
+    const { team, store, runs, files, timers } = rig({ args: { team: null, session: 'api' }, tasksInterface })
+    await team.start()
+    await drain()
+    const atStart = runs.length
+    files.write(PATHS.events, [...EVENTS, createLine('T3', { at: NOW - HOUR, by: 'po', owner: 'api', title: 'Test the route' })].join('\n'))
+    timers.find(timer => timer.ms === POLL_MS)?.fire()
+    for (const gap of timers.filter(timer => timer.ms === GAP_MS && !timer.isCancelled)) gap.fire()
+    for (let round = 0; round < 40 && (await store.read('snapshot')).tasks.length < 3; round += 1) await drain()
+    team.stop()
+    return { argvs: runs.map(ran => ran.argv), atStart }
+  }
+
+  test('once teamrig says it takes the flag, reads finished tasks only within the days it holds them (T5838)', async () => {
+    const { argvs, atStart } = await tickedRuns('1.12')
+    // A run of the steps alone asks no tasks, so it names no days: teamrig refuses the flag there.
+    const later = argvs.slice(atStart).map(argv => ({ asksTasks: askedOf(argv).documents.includes('tasks'), within: finishedWithinOf(argv) }))
+    expect(later.some(run => run.asksTasks)).toBe(true)
+    expect(later.filter(run => run.asksTasks).every(run => run.within === String(HELD_DAYS))).toBe(true)
+    expect(later.filter(run => !run.asksTasks).every(run => run.within === null)).toBe(true)
+  })
+
+  test('never asks a teamrig serving tasks below interface 1.12 for the finished tasks window (T5838)', async () => {
+    const { argvs } = await tickedRuns('1.6')
+    expect(argvs.length).toBeGreaterThan(1)
+    expect(argvs.some(argv => argv.includes('--finished-within'))).toBe(false)
   })
 
   test("draws the session the environment's TEAMRIG_SESSION names when the command line names none", async () => {

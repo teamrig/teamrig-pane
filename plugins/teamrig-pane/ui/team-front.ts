@@ -10,6 +10,7 @@ import { NO_FEED } from '../hooks/change-feed'
 import { SESSION_NAME } from '../hooks/core/read/index'
 import { TaskDetails, type RefPlaces } from '../hooks/details'
 import { DocumentSource } from '../hooks/document-source'
+import { HELD_DAYS } from '../hooks/done'
 import { messageOf } from '../hooks/errors'
 import { LiveRegister, POLL_MS, type LivePorts, type Timer } from '../hooks/live'
 import type { PaneStore } from '../hooks/pane-store'
@@ -285,7 +286,9 @@ function sourceOf(
   const paths = registerPaths(places.dirs)
   const { team } = places
   const files = new TaskRegisterSource(deps.files, paths, places.settings, team, new TreeGoals(deps.files, paths.goals, team))
-  const documents = new DocumentSource(files, fixedCli(cli), { run })
+  // The UI draws finished tasks only within HELD_DAYS, so its runs ask teamrig for no older ones (T5838): a team's
+  // whole history was read, parsed and held on every read only to be left out.
+  const documents = new DocumentSource(files, fixedCli(cli), { run }, null, HELD_DAYS)
   return { source: documents, held: documents }
 }
 

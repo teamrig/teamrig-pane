@@ -235,9 +235,9 @@ function heldOf(unless: string | null): ReadonlyMap<string, string> {
  * envelope. The plan comes as interface 1.5 serves it, with when it was judged and no `cuts`; its revision is taken
  * before that time is added, or every read of it would be a changed one.
  */
-function enveloped(name: ServedName, body: JsonRecord, held: string | undefined, now: number): JsonRecord {
+function enveloped(name: ServedName, body: JsonRecord, held: string | undefined, now: number, tasksInterface: string): JsonRecord {
   const revision = lineHash(JSON.stringify(body))
-  const version = name === 'plan' ? '1.5' : name === 'tasks' ? '1.6' : '1.0'
+  const version = name === 'plan' ? '1.5' : name === 'tasks' ? tasksInterface : '1.0'
   if (held === revision) return { interface: version, document: name, revision, unchanged: true }
   if (name === 'plan') return { interface: version, document: name, revision, problems: [], at: new Date(now).toISOString(), ...body }
   return { interface: version, document: name, revision, problems: [], ...body, cuts: [] }
@@ -254,7 +254,7 @@ function diskFor(disk: FakeDisk, team: string | null): FakeDisk {
   return team === null ? disk : { ...disk, env: { ...disk.env, [TEAMRIG_ENV.team]: team } }
 }
 
-async function answer(disk: FakeDisk, asked: Asked, now: number): Promise<CliRun> {
+async function answer(disk: FakeDisk, asked: Asked, now: number, tasksInterface: string): Promise<CliRun> {
   const names = asked.documents.filter(isServedName)
   if (names.length === 0 || names.length !== asked.documents.length) throw new Refusal(`read serves ${SERVED_NAMES.join(', ')}`)
   const places = await findPlaces(disk)
@@ -264,7 +264,7 @@ async function answer(disk: FakeDisk, asked: Asked, now: number): Promise<CliRun
   const documents: JsonRecord[] = []
   for (const name of names) {
     const body = team === null ? await teamlessBody(name, disk) : await teamBody(name, disk, team, asked, now)
-    documents.push(enveloped(name, body, held.get(name), now))
+    documents.push(enveloped(name, body, held.get(name), now, tasksInterface))
   }
   return printed(...documents)
 }
@@ -272,12 +272,13 @@ async function answer(disk: FakeDisk, asked: Asked, now: number): Promise<CliRun
 /**
  * A teamrig answering `read <documents> --json [--unless ...] [--session ...] [--conversation ...] [--team ...]`
  * from the files of `disk` at `now()`: a line per document asked, or, as teamrig does, nothing but a `REFUSED` line
- * when any of them cannot be served.
+ * when any of them cannot be served. `tasksInterface` is the interface its `tasks` document says it serves: 1.6 by
+ * default, 1.12 for a teamrig that takes `--finished-within` (the fake serves every task either way).
  */
-export function fakeRead(disk: FakeDisk, now: () => number): FakeRead {
+export function fakeRead(disk: FakeDisk, now: () => number, tasksInterface = '1.6'): FakeRead {
   return async argv => {
     try {
-      return await answer(diskFor(disk, teamNamed(argv)), askedOf(argv), now())
+      return await answer(diskFor(disk, teamNamed(argv)), askedOf(argv), now(), tasksInterface)
     } catch (error) {
       if (error instanceof Refusal) return refused(error.message)
       throw error
