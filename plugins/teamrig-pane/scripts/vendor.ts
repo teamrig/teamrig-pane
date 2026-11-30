@@ -114,6 +114,84 @@ const BARE_IMPORT = /^\s*import\s*['"]([^'"]+)['"]/gm
 /** A dynamic import, `import(…)`: its target cannot be checked, so a module holding one is refused. */
 const DYNAMIC_IMPORT = /\bimport\s*\(/
 
+/**
+ * `source` with its comments and the text of its string and template literals blanked to spaces, so prose
+ * such as "a team import (T5950)" is never read as code. A template's `${…}` stays code, so an import there
+ * is still found. Regex literals stay as they are: one holding `import(` refuses the module, the safe side.
+ */
+export function codeOf(source: string): string {
+  let out = ''
+  // Each open template literal's `${` brace depth; the innermost is last.
+  const templates: number[] = []
+  let depth = 0
+  let i = 0
+  const blankUntil = (end: number): void => {
+    out += source.slice(i, end).replace(/[^\n]/g, ' ')
+    i = end
+  }
+  const inTemplateText = (): void => {
+    // From inside a template's text: to its closing backtick, or into a `${` that opens code.
+    for (let j = i; j < source.length; j++) {
+      if (source[j] === '\\') j++
+      else if (source[j] === '`') {
+        blankUntil(j)
+        out += '`'
+        i = j + 1
+        return
+      } else if (source[j] === '$' && source[j + 1] === '{') {
+        blankUntil(j)
+        out += '${'
+        i = j + 2
+        templates.push(depth)
+        depth++
+        return
+      }
+    }
+    blankUntil(source.length)
+  }
+  while (i < source.length) {
+    const char = source[i]
+    const next = source[i + 1]
+    if (char === '/' && next === '/') {
+      const end = source.indexOf('\n', i)
+      blankUntil(end === -1 ? source.length : end)
+    } else if (char === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2)
+      blankUntil(end === -1 ? source.length : end + 2)
+    } else if (char === "'" || char === '"') {
+      let j = i + 1
+      while (j < source.length && source[j] !== char && source[j] !== '\n') j += source[j] === '\\' ? 2 : 1
+      out += char
+      i++
+      blankUntil(Math.min(j, source.length))
+      if (i < source.length && source[i] === char) {
+        out += char
+        i++
+      }
+    } else if (char === '`') {
+      out += '`'
+      i++
+      inTemplateText()
+    } else if (char === '{') {
+      depth++
+      out += char
+      i++
+    } else if (char === '}') {
+      depth--
+      out += char
+      i++
+      if (templates.length > 0 && templates[templates.length - 1] === depth) {
+        templates.pop()
+        inTemplateText()
+      }
+    } else {
+      out += char
+      i++
+    }
+  }
+  return out
+}
+
 export type Vendored = { ok: true; text: string } | { ok: false; reason: string }
 
 /** The header every copy starts with, naming where it comes from. */
@@ -144,7 +222,7 @@ export function resolveImport(from: string, target: string): string | null {
  * teamrig module not in CORE_FILES), so a new dependency in teamrig fails the sync, not the installed pane.
  */
 export function vendoredText(path: string, source: string): Vendored {
-  if (DYNAMIC_IMPORT.test(source)) return { ok: false, reason: `teamrig's src/${path} has a dynamic import, which hooks/core cannot check` }
+  if (DYNAMIC_IMPORT.test(codeOf(source))) return { ok: false, reason: `teamrig's src/${path} has a dynamic import, which hooks/core cannot check` }
   const copied = new Set(CORE_FILES)
   for (const target of importsOf(source)) {
     const resolved = resolveImport(path, target)
