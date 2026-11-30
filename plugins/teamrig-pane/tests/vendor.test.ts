@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'claude-code/testing'
-import { CORE_FILES, headerOf, importsOf, parsePin, pinText, planSync, reachedModules, READ_ENTRY, resolveImport, unreachedFiles, vendoredText } from '../scripts/vendor'
+import { codeOf, CORE_FILES, headerOf, importsOf, parsePin, pinText, planSync, reachedModules, READ_ENTRY, resolveImport, unreachedFiles, vendoredText } from '../scripts/vendor'
 
 const SHA = '0123456789abcdef0123456789abcdef01234567'
 
@@ -50,6 +50,27 @@ describe('vendor', () => {
       ok: false,
       reason: "teamrig's src/register/model.ts has a dynamic import, which hooks/core cannot check",
     })
+    expect(vendoredText('register/model.ts', 'const fs = `${await import("node:fs")}`;\n').ok).toBe(false)
+    expect(vendoredText('register/model.ts', 'const s = `a ${`b ${import("x")}`}`;\n').ok).toBe(false)
+  })
+
+  test('reads no dynamic import into comments or string text', async () => {
+    const prose = [
+      '// A team import (T5950) clears the card.',
+      '/* the import (once) of a bundle */',
+      "const a = 'an import (quoted)';",
+      'const b = "import(x)";',
+      'const c = `import (${1}) done`;',
+      'const d = { e: `x` };',
+      '',
+    ].join('\n')
+    expect(vendoredText('register/model.ts', prose)).toEqual({ ok: true, text: headerOf('register/model.ts') + prose })
+  })
+
+  test('code of a module blanks comments and literal text, keeping lines and template code', async () => {
+    expect(codeOf("a // c\nb 'x' `t${y}u`")).toBe("a     \nb ' ' ` ${y} `")
+    expect(codeOf("s = '\\'' + 1")).toBe("s = '  ' + 1")
+    expect(codeOf('/* a\nb */c')).toBe('    \n    c')
   })
 
   test('names the read entry and every module once, each a path under src/', async () => {
