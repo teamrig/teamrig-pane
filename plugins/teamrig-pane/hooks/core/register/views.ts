@@ -5,6 +5,8 @@ import { cardLines } from './card.ts';
 import { isTaskPrep, type ItemType, type RegisterEvent, type TaskPrep } from './events.ts';
 import { shortSha256, type HandStepAudit, type RunFiles } from './hand-step.ts';
 import { itemTypeOf } from './item-types.ts';
+import { DEFAULT_LEVEL_NAMES, levelLabel, type LevelNames } from './level-names.ts';
+import { isFeature } from './feature.ts';
 import type { ApprovalAnswer, Task } from './fold.ts';
 import { ACTIVE_STATUSES, GITHUB_SOURCE, priorityText, type TaskStatus } from './model.ts';
 import { isUntriaged, type Leaders } from './park.ts';
@@ -103,11 +105,12 @@ export function rankParts(task: Task, tree: TaskTree): string[] {
  * due is the effective one of `tree`, in its zone: an earlier due of a task that needs it names that task (`due 01-10
  * (from T194)`).
  */
-function rowHead(task: Task, team: string | undefined, tree: TaskTree): string[] {
+function rowHead(task: Task, team: string | undefined, tree: TaskTree, names: LevelNames): string[] {
   const type = itemTypeOf(task);
   const typed = type === 'task' ? [] : [task.critical ? `critical ${type}` : type];
   const pinned = task.pin === null ? [] : ['pinned'];
-  const parts = [`${taskLabel(task, team)} ${task.status}`, ...rankParts(task, tree), priorityText(task.priority), ...pinned, ...typed, `owner ${task.owner}`];
+  const level = task.level === null ? [] : [levelLabel(names, task.level)];
+  const parts = [`${taskLabel(task, team)} ${task.status}`, ...rankParts(task, tree), priorityText(task.priority), ...pinned, ...level, ...typed, `owner ${task.owner}`];
   const inherited = tree.effectiveDue(task.id);
   if (inherited !== undefined && inherited.from !== null) {
     parts.push(`due ${showStored(inherited.due, tree.zone)} (from ${inherited.from})`);
@@ -177,15 +180,15 @@ export function cut(text: string, max: number): string {
  * status note to `show`. `tree` gives the effective due, the ready reasons, the tasks that need it and the zone
  * times show in.
  */
-export function formatShortTask(task: Task, titleChars: number, team: string | undefined, tree: TaskTree): string {
-  return `${shortRow(task, titleChars, team, tree)}${neededByText(task, tree)}`;
+export function formatShortTask(task: Task, titleChars: number, team: string | undefined, tree: TaskTree, names: LevelNames = DEFAULT_LEVEL_NAMES): string {
+  return `${shortRow(task, titleChars, team, tree, names)}${neededByText(task, tree)}`;
 }
 
 /** {@link formatShortTask} without what needs the task: a node of the tree and the start of a waiting-on-you row. */
-function shortRow(task: Task, titleChars: number, team: string | undefined, tree: TaskTree): string {
+function shortRow(task: Task, titleChars: number, team: string | undefined, tree: TaskTree, names: LevelNames): string {
   const waits = task.waits.length > 0 || task.decided !== null ? ` (waiting: ${waitingText(task, tree)})` : '';
   const issue = issueOf(task);
-  const head = issue === undefined ? rowHead(task, team, tree) : [...rowHead(task, team, tree), `from ${issue}`];
+  const head = issue === undefined ? rowHead(task, team, tree, names) : [...rowHead(task, team, tree, names), `from ${issue}`];
   return `${head.join(', ')} | ${cut(task.title, titleChars)}${waits}`;
 }
 
@@ -272,10 +275,10 @@ function issueOf(task: Task): string | undefined {
  * `T12 in-progress, p2, owner alpha, due 01-15, week 01-13, from lead, goals G1 | title`; a task imported from
  * GitHub is `from` its issue (`from gh:acme/web#7`).
  * With `team`, the id reads `<team>/T12`; `tree` gives the effective due, a waiting task's ready reasons and the
- * tasks of other sessions that need it, as in {@link formatShortTask}.
+ * tasks of other sessions that need it, as in {@link formatShortTask}; `names` labels its level.
  */
-export function formatTask(task: Task, team: string | undefined, tree: TaskTree): string {
-  const parts = rowHead(task, team, tree);
+export function formatTask(task: Task, team: string | undefined, tree: TaskTree, names: LevelNames = DEFAULT_LEVEL_NAMES): string {
+  const parts = rowHead(task, team, tree, names);
   if (task.week !== null) {
     parts.push(`week ${showStored(task.week, tree.zone)}`);
   }
@@ -346,7 +349,7 @@ function changeText(name: string, value: unknown, zone: TimeZone): string {
   if (name === 'size') {
     return typeof value === 'number' ? sizeText(value) : 'none';
   }
-  if (name === 'workClass') {
+  if (name === 'workClass' || name === 'level') {
     return typeof value === 'string' ? value : 'none';
   }
   if (name === 'prepares') {
@@ -391,6 +394,7 @@ export function formatEvent(event: RegisterEvent, zone: TimeZone): string {
         task.exempt === null ? undefined : `exempt=${task.exempt}`,
         task.workClass === null ? undefined : `workClass=${task.workClass}`,
         task.prepares === null ? undefined : `prepares=${prepText(task.prepares)}`,
+        task.level === null ? undefined : `level=${task.level}`,
       ]
         .filter((part) => part !== undefined)
         .join(' ');
@@ -421,6 +425,8 @@ export function formatEvent(event: RegisterEvent, zone: TimeZone): string {
     }
     case 'moved':
       return `${head} to=${event.to}`;
+    case 'imported':
+      return `${head} manifest=${shortSha256(event.manifestSha256)}`;
   }
 }
 
@@ -437,6 +443,8 @@ export interface DetailExtras {
   readonly runFiles: RunFiles;
   /** `show --history`: every event; otherwise the last {@link SHOWN_HISTORY_EVENTS} (T2535). */
   readonly allHistory?: boolean;
+  /** The labels its level shows as; default {@link DEFAULT_LEVEL_NAMES}. */
+  readonly levelNames?: LevelNames;
 }
 
 /**
@@ -453,18 +461,36 @@ function historyLines(events: readonly RegisterEvent[], zone: TimeZone, all: boo
 }
 
 /**
- * `show`: the task line, its description (what and why, its later lines indented two spaces), its status details,
- * its files, then its history; `tree` reads the task line as {@link formatTask} does, and `extras.sizeCost` words its
+ * `parts: 1 of 3 finished: T2 done, T3 open, T4 in-progress`: a feature's parts, the tasks it is planned after, in
+ * that order, each with its status, read from this register or another of the tree; one no register holds is
+ * `finished`, as only a compaction retires a task, and only a finished one. `parts: none yet` before the first.
+ */
+export function featurePartsText(task: Task, tree: TaskTree): string {
+  if (task.after.length === 0) {
+    return 'parts: none yet';
+  }
+  const statuses = task.after.map((id) => ({ id, status: (tree.task(id) ?? tree.elsewhereOf(id)?.task)?.status }));
+  const finished = statuses.filter(({ status }) => status === undefined || !ACTIVE_STATUSES.includes(status)).length;
+  const each = statuses.map(({ id, status }) => `${id} ${status ?? 'finished'}`);
+  return `parts: ${finished} of ${statuses.length} finished: ${each.join(', ')}`;
+}
+
+/**
+ * `show`: the task line, its description (what and why, its later lines indented two spaces), a feature's parts
+ * ({@link featurePartsText}), its status details, its files, then its history; `tree` reads the task line as {@link formatTask} does, and `extras.sizeCost` words its
  * size's cost beside the percent.
  */
 export function formatTaskDetail(task: Task, events: readonly RegisterEvent[], tree: TaskTree, extras: DetailExtras): string {
-  const lines = [formatTask(task, undefined, tree)];
+  const lines = [formatTask(task, undefined, tree, extras.levelNames)];
   if (task.description !== null) {
     const [first = '', ...rest] = task.description.split('\n');
     lines.push(`description: ${first}`, ...rest.map((line) => (line.trim() === '' ? '' : `  ${line}`)));
   }
   if (task.ref !== null) {
     lines.push(`ref: ${task.ref}`);
+  }
+  if (isFeature(task)) {
+    lines.push(featurePartsText(task, tree));
   }
   if (task.pin !== null) {
     lines.push(`pinned by ${task.pin}: above every other task of ${task.owner}`);
@@ -525,14 +551,20 @@ export function formatTaskDetail(task: Task, events: readonly RegisterEvent[], t
  * own branch `T2 (loop)`. Needs come in plan order, so the first branch leads to the next move. With `team`, the
  * read is that team's register, another than the caller's: its rows and its next move name it too (`web/T4`).
  */
-export function formatTaskTree(task: Task, tree: TaskTree, titleChars: number, team: string | undefined = undefined): string[] {
+export function formatTaskTree(
+  task: Task,
+  tree: TaskTree,
+  titleChars: number,
+  team: string | undefined = undefined,
+  names: LevelNames = DEFAULT_LEVEL_NAMES,
+): string[] {
   const node = (id: string) => {
     const found = tree.task(id);
     const away = tree.elsewhereOf(id);
     if (found !== undefined) {
-      return shortRow(found, titleChars, team, tree);
+      return shortRow(found, titleChars, team, tree, names);
     }
-    return away === undefined ? `${id} finished` : shortRow(away.task, titleChars, away.team, tree);
+    return away === undefined ? `${id} finished` : shortRow(away.task, titleChars, away.team, tree, names);
   };
   const down = (id: string) => {
     const found = tree.task(id);
@@ -603,7 +635,7 @@ export function waitingOnYouText({ task, needs, asks }: WaitingOnYou): string {
 export function formatWaitingOnYou(entry: WaitingOnYou, titleChars: number, tree: TaskTree): string {
   const needs = entry.needs.length === 0 ? '' : ` · needs your ${entry.needs.map((need) => need.id).join(', ')}`;
   const asks = entry.asks.length === 0 ? '' : ` · waits on your ${entry.asks.map((ask) => ask.kind).join(' and ')}`;
-  return `${shortRow(entry.task, titleChars, undefined, tree)}${needs}${asks}`;
+  return `${shortRow(entry.task, titleChars, undefined, tree, DEFAULT_LEVEL_NAMES)}${needs}${asks}`;
 }
 
 /**

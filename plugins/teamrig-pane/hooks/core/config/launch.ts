@@ -1,8 +1,22 @@
 // Copied from teamrig's src/config/launch.ts by scripts/sync-core.ts: change it there, then run the sync.
 import type { Check } from './reader.ts';
-import { EFFORT_LEVELS, isEffortLevel, type KitConfig, type LaunchConfig } from './types.ts';
+import {
+  EFFORT_LEVELS,
+  isEffortLevel,
+  isLaunchSandbox,
+  isTerminalChoice,
+  LAUNCH_SANDBOXES,
+  TERMINALS,
+  type KitConfig,
+  type LaunchConfig,
+  type LaunchRestriction,
+  type TerminalChoice,
+} from './types.ts';
 
-/** Leaves the model to Claude Code: `launch` passes no `--model` for it. */
+/**
+ * The team config's word that leaves the model to the host: a launch passes no model for it. It is teamrig's own
+ * keyword, the same on every host, so a config means one thing wherever it runs.
+ */
 export const DEFAULT_MODEL_ALIAS = 'default';
 
 /**
@@ -19,6 +33,34 @@ export const isModel: Check<string> = (model) =>
     : `expected a model name: a letter or digit, then letters, digits or . _ @ : / -, at most ${MODEL_NAME_MAX_LENGTH} characters`;
 
 export const isEffort: Check<string> = (effort) => (isEffortLevel(effort) ? undefined : `expected one of ${EFFORT_LEVELS.join(', ')}`);
+
+export const isTerminalName: Check<string> = (terminal) => (isTerminalChoice(terminal) ? undefined : `expected one of ${TERMINALS.join(', ')}`);
+
+export const isSandboxName: Check<string> = (sandbox) => (isLaunchSandbox(sandbox) ? undefined : `expected one of ${LAUNCH_SANDBOXES.join(', ')}`);
+
+/**
+ * The shape of an approval word: lowercase letters and hyphens, as hosts spell theirs (Codex CLI's `on-request`).
+ * Which words a host passes is its launcher's to say, asked at start, so a team config loads on every host.
+ */
+export const APPROVAL_WORD_PATTERN = /^[a-z][a-z-]{0,39}$/;
+
+export const isApprovalWord: Check<string> = (approval) =>
+  APPROVAL_WORD_PATTERN.test(approval) ? undefined : 'expected a word of lowercase letters and hyphens, such as on-request, at most 40 characters';
+
+/**
+ * The restriction session `id` starts under: each part from its own `open.restriction.sessions` entry, else the
+ * team's; a part neither sets stays the host's own. Every start reads it (open, a restart, a reopen), so a session
+ * comes back under the restriction it was opened with.
+ */
+export function restrictionOf(config: KitConfig, id: string): LaunchRestriction {
+  const { restriction } = config.open;
+  // By its own keys only, so an id such as `constructor` never reads the object's prototype.
+  const own = Object.entries(restriction.sessions).find(([key]) => key === id)?.[1] ?? {};
+  const sandbox = own.sandbox ?? restriction.sandbox;
+  const approval = own.approval ?? restriction.approval;
+  const network = own.network ?? restriction.network;
+  return { ...(sandbox === undefined ? {} : { sandbox }), ...(approval === undefined ? {} : { approval }), ...(network === undefined ? {} : { network }) };
+}
 
 /**
  * What the team config itself sets for the session (`launch.<id>`), without the lead's defaults: the restore reopens a
@@ -39,6 +81,15 @@ export function launchOf(config: KitConfig, id: string, leadDefault: LaunchConfi
   return config.roles.lead === id ? { ...leadDefault, ...own } : own;
 }
 
+/**
+ * The terminal a session opens in when no `--terminal` names one: its own `launch.<id>.terminal`, else the team's
+ * `open.terminal`. Every path that opens or reopens a session reads it (open, a refresh restart, the idle pass's
+ * reopen, a meeting's, a restore after a reboot), so a session that opted in to headless comes back headless.
+ */
+export function terminalOf(config: KitConfig, id: string): TerminalChoice {
+  return ownLaunchOf(config, id).terminal ?? config.open.terminal;
+}
+
 /** What a launch takes from the host it runs on (src/cli/host.ts `launchHostOf`). */
 export interface LaunchHost {
   /** The lead's start under each key its `launch` entry leaves unset, as `launchOf` takes it. */
@@ -55,7 +106,7 @@ export function launchModelProblem(launch: LaunchConfig, host: Pick<LaunchHost, 
   return isDefaultModel(launch.model) ? undefined : host.modelProblem(launch.model);
 }
 
-/** True when the settings leave the model to Claude Code. */
+/** True when the settings leave the model to the host. */
 export function isDefaultModel(model: string | undefined): model is typeof DEFAULT_MODEL_ALIAS | undefined {
   return model === undefined || model === DEFAULT_MODEL_ALIAS;
 }
@@ -67,4 +118,16 @@ export function describeLaunch(settings: LaunchConfig): string {
     return effort === undefined ? 'the default model and effort' : `the default model at ${effort} effort`;
   }
   return `model ${model} at ${effort ?? 'the default'} effort`;
+}
+
+/**
+ * The restriction in words for the Starting line, such as ", under sandbox read-only and approval never"; empty when
+ * it sets neither part, as the host's own config then holds.
+ */
+export function describeRestriction(restriction: LaunchRestriction): string {
+  const parts = [
+    ...(restriction.sandbox === undefined ? [] : [`sandbox ${restriction.sandbox}`]),
+    ...(restriction.approval === undefined ? [] : [`approval ${restriction.approval}`]),
+  ];
+  return parts.length === 0 ? '' : `, under ${parts.join(' and ')}`;
 }

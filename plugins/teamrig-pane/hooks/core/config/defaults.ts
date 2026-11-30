@@ -1,4 +1,5 @@
 // Copied from teamrig's src/config/defaults.ts by scripts/sync-core.ts: change it there, then run the sync.
+import { DEFAULT_HOST } from '../composition/adapters.ts';
 import type {
   AlertsConfig,
   ChangesConfig,
@@ -8,6 +9,7 @@ import type {
   BudgetConfig,
   BurstConfig,
   RushConfig,
+  RepliesConfig,
   CommitGuardConfig,
   CommitsConfig,
   ContextFilesConfig,
@@ -21,15 +23,18 @@ import type {
   ExecConfig,
   HiringConfig,
   LockConfig,
+  LevelsConfig,
   LeadBoundaryConfig,
   LoopsConfig,
   OpenConfig,
+  OwnerConfig,
   PackageGuardConfig,
   PermissionsConfig,
   PromptsConfig,
   SecretGuardConfig,
   PushGuardConfig,
   UiConfig,
+  MergeChecks,
   ReadonlyShellConfig,
   RefreshConfig,
   RegisterConfig,
@@ -48,6 +53,7 @@ import type {
   MeetingConfig,
 } from './types.ts';
 import { DEFAULT_CAPS, DEFAULT_SCOPE } from '../sync/scope.ts';
+import { AUTO_LEVEL_NAMES } from '../register/level-names.ts';
 
 /** Defaults for every key except the roster (`sessions`, `roles.lead`), which each team supplies. */
 export const DEFAULT_OWNER_GATES: readonly string[] = [
@@ -63,6 +69,9 @@ export const DEFAULT_OWNER_GATES: readonly string[] = [
  * permission is a grant, a guard or a settings line, so the owner decides it from the reviewer's view.
  */
 export const DEFAULT_SECURITY_GATES: readonly string[] = ['permissions'];
+
+/** The hosts a team runs on until its config names others: the one host teamrig asks its host ports of by default. */
+export const DEFAULT_HOSTS: readonly string[] = [DEFAULT_HOST];
 
 export const DEFAULT_MESSAGES = { maxLines: 10, coldAfterMinutes: 60 } as const;
 
@@ -148,10 +157,63 @@ export const DEFAULT_LOCK: LockConfig = { ttlMs: 300_000, pollMs: 50, waitMs: 20
 /** No change sources named: `teamrig changes` reads every one that applies to the project. */
 export const DEFAULT_CHANGES: ChangesConfig = { sources: [] };
 
+/** `auto`: the level names of the one tracker in use that declares them, else Goal / Feature / Task / Subtask. */
+export const DEFAULT_LEVELS: LevelsConfig = { names: AUTO_LEVEL_NAMES };
+
 /** No exec PATH: a privileged command names its program by absolute path until the team lists its tool folders. */
 export const DEFAULT_EXEC: ExecConfig = { path: [] };
 
-export const DEFAULT_PUSH_GUARD: PushGuardConfig = { protectedBranches: ['main', 'master'], pushToProtected: 'ask', reviewPaths: [] };
+/**
+ * `pushGuard.lowRiskPaths` (owner order, T3448, security verdict): the only paths an outside pull request may touch and
+ * merge on the answerer's approval alone, so a path added tomorrow is sensitive until a team lists it. Docs text and
+ * pictures only, which nothing runs: not `docs/**`, which would take a script placed there too, and no test code, as
+ * the ship gate and every session's test runs execute tests on the host as the user. A team may add its own paths,
+ * knowing a code path's merged code runs there; `pushGuard.sensitivePaths` wins over every entry.
+ */
+export const DEFAULT_LOW_RISK_PATHS: readonly string[] = ['docs/**/*.md', 'docs/**/*.png', 'docs/**/*.svg', 'docs/**/*.jpg'];
+
+/**
+ * `pushGuard.sensitivePaths` (owner order, T3448): what stays sensitive inside `pushGuard.lowRiskPaths`, so a team's
+ * broad low-risk folder never clears these. The repo's own tooling and CI (`tools/`, `.github/`, git hooks), whatever
+ * guards, hooks, merges or grants permissions, the code that writes to GitHub, the package file that chooses what
+ * installs (the lock files are generic review paths already), config and the code that reads it (these lists among
+ * it), secrets and approvals, and the instructions agents follow (`AGENTS.md` at any depth and skills). Each host's
+ * own instruction files and folders are not listed here: the answerer clearance adds every shipped host's
+ * declared `repoGlobs` whatever this list says (`mergeStandingOf`). A glob with no slash names a file at any
+ * depth, so `*hook*` covers a `hook-*.ts` command beside the others, and `**\/hooks/**` a hooks folder anywhere.
+ */
+export const DEFAULT_SENSITIVE_PATHS: readonly string[] = [
+  'tools/**',
+  '.github/**',
+  '**/.githooks/**',
+  '**/*guard*/**',
+  '*guard*',
+  '**/hooks/**',
+  '*hook*',
+  '**/merge/**',
+  '*merge*',
+  '**/permissions/**',
+  '*permission*',
+  '**/github/**',
+  '*github*',
+  '**/issues/**',
+  'issue*',
+  'package.json',
+  '**/config/**',
+  '*config*',
+  '*secret*',
+  '*approval*',
+  'AGENTS.md',
+  '**/skills/**',
+];
+
+export const DEFAULT_PUSH_GUARD: PushGuardConfig = {
+  protectedBranches: ['main', 'master'],
+  pushToProtected: 'ask',
+  reviewPaths: [],
+  lowRiskPaths: DEFAULT_LOW_RISK_PATHS,
+  sensitivePaths: DEFAULT_SENSITIVE_PATHS,
+};
 
 /**
  * Refused by default: a helper's `npx eslint` once fetched and ran an unvetted package (T450, 10-16), and an install
@@ -236,6 +298,8 @@ export const DEFAULT_COMMITS: CommitsConfig = {
  */
 export const DEFAULT_BUDGET: BudgetConfig = {
   enabled: false,
+  pinRateToLimit: false,
+  homePartPct: 100,
   subagentWeight: 1,
   modelWeights: [],
   resets: [],
@@ -262,8 +326,14 @@ export const DEFAULT_ALERTS: AlertsConfig = { persistentFailureHours: 24 };
 /** The UI shows in the terminal `teamrig ui` is run in, as it did before `ui.mode` (T5105). */
 export const DEFAULT_UI: UiConfig = { mode: 'terminal' };
 
+/** No owner proof: no act asks for one, as before `owner.proof` (T4758); 5 minutes is the verifier's usual life. */
+export const DEFAULT_OWNER: OwnerConfig = { proof: { adapter: 'none', ttlSeconds: 300, pins: [] } };
+
 /** The remote a repository's merge command merges into when `merge.remote` is unset. */
 export const DEFAULT_MERGE_REMOTE = 'origin';
+
+/** A merge command runs the whole suite unless `merge.checks` says the forge's required checks do (T3421). */
+export const DEFAULT_MERGE_CHECKS: MergeChecks = 'full';
 
 /** A repository's docs folder when `docsFolder` is unset: `docs` at its root, where most projects keep theirs. */
 export const DEFAULT_DOCS_FOLDER = 'docs';
@@ -338,7 +408,23 @@ export const DEFAULT_ISSUE_FIELDS: IssueFieldsConfig = {
  * per further hundred open, or recently changed closed, issues). An outsider's issue waits for the `teamrig` label,
  * named after the tool so it does not clash with a repository's own triage labels.
  */
-export const DEFAULT_GITHUB: GithubConfig = { repos: [], owners: {}, areaOwners: {}, sessions: {}, closedDays: 14, probeSeconds: 60, statusPush: false, acceptLabel: 'teamrig', similarThreshold: 0.35, activity: true, followMax: 20, stamp: true, fields: DEFAULT_ISSUE_FIELDS };
+export const DEFAULT_GITHUB: GithubConfig = {
+  repos: [],
+  owners: {},
+  areaOwners: {},
+  areaPaths: {},
+  sessions: {},
+  closedDays: 14,
+  probeSeconds: 60,
+  statusPush: false,
+  acceptLabel: 'teamrig',
+  designAssignees: [],
+  similarThreshold: 0.35,
+  activity: true,
+  followMax: 20,
+  stamp: true,
+  fields: DEFAULT_ISSUE_FIELDS,
+};
 
 /**
  * The import a team gets with no setup (T5013): its people's issues and those labelled `teamrig`, at most 200 open
@@ -371,6 +457,7 @@ export const DEFAULT_REFRESH: RefreshConfig = {
   countdownSeconds: 20,
   compactCeilingTokens: 185_000,
   handoverMaxBytes: 20_000,
+  handoverWarnBytes: 10_000,
   endCommand: [],
 };
 
@@ -389,7 +476,8 @@ export const DEFAULT_HEADROOM: HeadroomConfig = { sessionMb: 1200, commitMaxPct:
  */
 export const DEFAULT_IDLE: IdleConfig = { mode: 'on', keepOpen: [], leaders: 'root', reopenUnreadLines: 10, reopenForDueToday: false };
 
-export const DEFAULT_OPEN: OpenConfig = { terminal: 'auto', teamWindow: false, headroom: DEFAULT_HEADROOM, idle: DEFAULT_IDLE };
+/** No restriction of teamrig's: every session starts on the host's own sandbox and approval, as before T6012. */
+export const DEFAULT_OPEN: OpenConfig = { terminal: 'auto', teamWindow: false, headroom: DEFAULT_HEADROOM, idle: DEFAULT_IDLE, restriction: { sessions: {} } };
 
 /** The status line shows the session's folder, its branch and the team's pace line, unless the team turns them off. */
 export const DEFAULT_STATUS_LINE: StatusLineConfig = { folder: true, branch: true, pace: true };
@@ -480,8 +568,11 @@ export const DEFAULT_FREEZES: FreezesConfig = { maxMinutes: 120 };
 /** A target measures cleanly 30 minutes after a deploy; a deploy the ledger knows only by its ledger.md line ran for 20 minutes; a stable period under 15 minutes is left out. */
 export const DEFAULT_STABLE_PERIODS: StablePeriodsConfig = { settleMinutes: 30, targetSettleMinutes: {}, assumedDeployMinutes: 20, minMinutes: 15 };
 
-/** Conventional Branch names (`feat/t12-parser`, `fix/t13-login-loop`): a task's branch is a feat, a bug's a fix, its slug at most 40 characters. */
-export const DEFAULT_BRANCHES: BranchesConfig = { pattern: '{type}/{id}-{slug}', typePatterns: {}, itemTypes: { task: 'feat', bug: 'fix' }, classes: {}, slugMax: 40 };
+/**
+ * Conventional Branch names (`feat/t12-parser`, `fix/t13-login-loop`): a task's branch is a feat, a bug's a fix, its
+ * slug at most 40 characters, and a new branch named any other way is refused.
+ */
+export const DEFAULT_BRANCHES: BranchesConfig = { pattern: '{type}/{id}-{slug}', typePatterns: {}, itemTypes: { task: 'feat', bug: 'fix' }, classes: {}, slugMax: 40, enforce: true };
 
 /**
  * A burst spends more of the week, so the owner approves each one. A surplus burst may start from 48 hours before
@@ -492,6 +583,12 @@ export const DEFAULT_BURST: BurstConfig = { policy: 'owner', surplusHours: 48, m
 
 /** The owner's bar for a rush: a tab with work left that sits idle 5 minutes is poked. */
 export const DEFAULT_RUSH: RushConfig = { pokeAfterMinutes: 5 };
+
+/**
+ * How long a thread may wait for an answer of ours: a security report 4 h; a bug from outside, a contributor's pull
+ * request and a comment on a thread we hold 24 h; a feature ask or a question 72 h.
+ */
+export const DEFAULT_REPLIES: RepliesConfig = { targetHours: { security: 4, bug: 24, pull: 24, comment: 24, feature: 72 } };
 
 /**
  * An area's pace is the tasks it finished over the last week, counted once it finished at least 3; the dated

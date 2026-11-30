@@ -20,6 +20,10 @@ export const CONFIG_LIMITS = {
   ruleConflicts: { maxItems: 40 },
   protectedBranches: { maxItems: 8, maxLength: 64 },
   reviewPaths: { maxItems: 128 },
+  /** As long as a review gate glob (REVIEW_PATH_LIMITS), and as many as that gate's list holds. */
+  sensitivePaths: { maxItems: 128, maxLength: 200 },
+  /** As the sensitive paths: the two lists read the same globs. */
+  lowRiskPaths: { maxItems: 128, maxLength: 200 },
   commitMaxLines: { min: 50, max: 5000 },
   commitMaxFiles: { min: 2, max: 500 },
   testPatterns: { maxItems: 8, maxLength: 100 },
@@ -69,16 +73,22 @@ export const CONFIG_LIMITS = {
   maxFailureChars: { min: 500, max: 50_000 },
   stepBackupDays: { min: 1, max: 365 },
   githubRepos: { maxItems: 20, maxLength: 140 },
+  /** Only the ids a detached team's waits named: a team rarely waits on more than a few of another team's tasks. */
+  detachedAway: { maxItems: 1000 },
   issueTypeNames: { maxItems: 5, maxLength: 100 },
+  areaPaths: { maxItems: 64, maxLength: 240 },
   closedDays: { min: 1, max: 365 },
   githubProbeSeconds: { min: 0, max: 3600 },
   similarThreshold: { min: 0, max: 1 },
   githubFollowMax: { min: 0, max: 100 },
+  /** A few people own design talk; a GitHub login is at most 39 characters. */
+  githubDesignAssignees: { maxItems: 10, maxLength: 39 },
   /** A label name up to the longest tracker cap (255), past the shortest (50): one list serves every tracker. */
   syncScopeLabels: { maxItems: 20, maxLength: 255 },
   syncMaxOpen: { min: 0, max: 5000 },
   syncMaxNewPerSync: { min: 0, max: 1000 },
   budgetTargetPct: { min: 1, max: 100 },
+  budgetHomePartPct: { min: 1, max: 100 },
   budgetReservePct: { min: 0, max: 50 },
   /** 0 turns the floor off; past 50 one team's floor would leave a second less than its own (T2215). */
   shareFloorPct: { min: 0, max: 50 },
@@ -110,6 +120,7 @@ export const CONFIG_LIMITS = {
   burstMaxHelpers: { min: 0, max: 20 },
   burstMaxHires: { min: 0, max: 20 },
   rushPokeAfterMinutes: { min: 1, max: 120 },
+  repliesTargetHours: { min: 1, max: 720 },
   queueLockTtlMinutes: { min: 11, max: 1440 },
   queueMaxRunMinutes: { min: 1, max: 1430 },
   queueSmallMaxRunMinutes: { min: 1, max: 1430 },
@@ -129,6 +140,7 @@ export const CONFIG_LIMITS = {
   headroomCloseIdleMinutes: { min: 15, max: 10_080 },
   headroomFloorMb: { min: 0, max: 1_048_576 },
   headroomLoadMinutes: { min: 1, max: 60 },
+  headroomMaxTabs: { min: 1, max: 1_000 },
   idleReopenUnreadLines: { min: 0, max: 1_000 },
   deliveryPollSeconds: { min: 1, max: 600 },
   deliveryWaitMaxMinutes: { min: 0, max: 1440 },
@@ -148,6 +160,13 @@ export const CONFIG_LIMITS = {
    * hour the meeting has lost its spotlight for good (T2524).
    */
   spotlightBreakthroughSeconds: { min: 10, max: 3600 },
+  /**
+   * Under 30 s the owner cannot finish a Windows Hello or Touch ID prompt; past 10 minutes the verifier's own ceiling
+   * on a challenge's life refuses it anyway (T4758).
+   */
+  ownerProofTtlSeconds: { min: 30, max: 600 },
+  /** A key per device the owner signs from, with room to rotate; more is a pin list no one audits (T4758). */
+  ownerProofPins: { maxItems: 8 },
 } as const;
 
 /**

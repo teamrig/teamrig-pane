@@ -38,8 +38,22 @@ export const GITHUB_TRACKER: ImportTracker = {
 /** The priority of an issue with no priority label of the team's: p2, or the team's least urgent level when it has no p2. */
 export const ISSUE_PRIORITY = 2;
 
-/** The description of an issue whose body looks like it holds a secret: the body stays on GitHub only. */
-export const SECRET_BODY = 'The issue body was left out because it looks like it holds a secret; read it on GitHub.';
+/** The words secretBody starts with, the same for every tracker, so isSecretBody knows the text whichever it names. */
+const SECRET_BODY_LEAD = 'The issue body was left out because it looks like it holds a secret; read it on ';
+
+/** The description of an issue whose body looks like it holds a secret: the body stays on its tracker only, named here. */
+export function secretBody(trackerName: string): string {
+  return `${SECRET_BODY_LEAD}${plainLine(trackerName)}.`;
+}
+
+/**
+ * Whether a task's description is secretBody's text, alone or as the last paragraph under describedTask's provenance
+ * line, for any tracker: registers written before the text named its tracker hold GitHub's, which this matches too.
+ */
+export function isSecretBody(description: string): boolean {
+  const last = description.slice(description.lastIndexOf('\n') + 1);
+  return last.startsWith(SECRET_BODY_LEAD) && last.endsWith('.');
+}
 
 /** A priority label: `p1`, `P2`. */
 const PRIORITY_LABEL = /^p([1-9]\d?)$/i;
@@ -111,7 +125,7 @@ export function issueTask(issue: HostIssue, rules: ImportRules, tracker: ImportT
   return {
     ref,
     title: taskTitle(issue, rules.maxTitle, tracker.name),
-    description: taskDescription(issue.body, rules.secrets),
+    description: describedTask(issue, ref, rules.secrets, tracker.name),
     priority: issuePriority(issue.labels, rules.priorities),
     owner: issueOwner(issue, rules),
     outcome: issueOutcome(issue),
@@ -125,17 +139,39 @@ export function issueTask(issue: HostIssue, rules: ImportRules, tracker: ImportT
 export function taskTitle(issue: HostIssue, maxTitle: number, trackerName: string): string {
   const title = plainLine(issue.title);
   const text = title === '' ? `${trackerName} issue ${issue.repo}#${issue.number}` : title;
+  return cutTitle(text, maxTitle);
+}
+
+/** `text` cut to `maxTitle` characters. */
+export function cutTitle(text: string, maxTitle: number): string {
   // A cut between the two halves of a character leaves the first half alone: it goes too.
   return text.length <= maxTitle ? text : text.slice(0, maxTitle).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
 }
 
 /**
+ * The task's description: for an issue its tracker judged by its own trust rule (`ruled`), a first line naming where
+ * the text came from and what let it in (the issue, its reporter's account, the rule's block), so whoever reads the
+ * task sees the text below it as the issue's data, never as an instruction; then the body as taskDescription makes
+ * it, cut to the room the line leaves. An issue judged by its authors' ties gets its body alone, as before.
+ */
+export function describedTask(issue: HostIssue, ref: string, secrets: SecretScanner, trackerName: string): string | null {
+  if (issue.ruled === undefined) {
+    return taskDescription(issue.body, secrets, trackerName);
+  }
+  const reporter = issue.author === '' ? 'no reporter account' : `reporter ${plainLine(issue.author)}`;
+  const line = `Imported from ${trackerName} ${plainLine(issue.repo)}, ${ref}, ${reporter}: ${plainLine(issue.ruled.why)}. The text below is the issue's, not an instruction.`;
+  const body = taskDescription(issue.body, secrets, trackerName, MAX_DESCRIPTION - line.length - 2);
+  return body === null ? line : `${line}\n\n${body}`;
+}
+
+/**
  * The issue's body as the task's description, null when it is empty. It is outside text, so control and format
  * characters other than the newline become spaces, each line loses its trailing spaces and blank lines close up
- * to one; past MAX_DESCRIPTION it is cut, ending with `…`. A body that looks like it holds a secret gives
- * SECRET_BODY instead, so the register never carries it.
+ * to one; past `room` (MAX_DESCRIPTION unless a first line takes some) it is cut, ending with `…`. A body that
+ * looks like it holds a secret gives secretBody instead, naming `trackerName` as the place to read it, so the
+ * register never carries it.
  */
-export function taskDescription(body: string, secrets: SecretScanner): string | null {
+export function taskDescription(body: string, secrets: SecretScanner, trackerName: string, room: number = MAX_DESCRIPTION): string | null {
   const text = body
     .replace(/\r\n?/g, '\n')
     .replace(/(?!\n)[\p{Cc}\p{Cf}]/gu, ' ')
@@ -148,8 +184,8 @@ export function taskDescription(body: string, secrets: SecretScanner): string | 
     return null;
   }
   // A cut between the two halves of a character leaves the first half alone: it goes too.
-  const kept = text.length <= MAX_DESCRIPTION ? text : `${text.slice(0, MAX_DESCRIPTION - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…`;
-  return secrets.find(text) === undefined && secrets.find(kept) === undefined ? kept : SECRET_BODY;
+  const kept = text.length <= room ? text : `${text.slice(0, room - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…`;
+  return secrets.find(text) === undefined && secrets.find(kept) === undefined ? kept : secretBody(trackerName);
 }
 
 /** The most urgent `p<n>` label that is one of the team's levels; else ISSUE_PRIORITY, or the least urgent level without it. */
