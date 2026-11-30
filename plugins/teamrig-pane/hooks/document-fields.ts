@@ -114,6 +114,11 @@ export class Fields {
     return this.required(name, isFlag, false)
   }
 
+  /** An optional flag, for a field an older teamrig does not serve. */
+  flagOrNull(name: string): boolean | null {
+    return this.optional(name, isFlag)
+  }
+
   /** A moment, as milliseconds; a field that is missing, no moment, or one no calendar holds, is noted. */
   moment(name: string): number {
     const value = this.record[name]
@@ -129,6 +134,11 @@ export class Fields {
   /** A list of texts; one entry of another type and the whole field is noted. */
   texts(name: string): readonly string[] {
     return this.required(name, isTexts, []).map(shownText)
+  }
+
+  /** An optional list of texts, for a field an older teamrig does not serve; one entry of another type and it is noted. */
+  textsOrNull(name: string): readonly string[] | null {
+    return this.optional(name, isTexts)?.map(shownText) ?? null
   }
 
   /** A list of numbers; one entry of another type, or one too large to hold, and the whole field is noted. */

@@ -34,6 +34,21 @@ describe('Fields', () => {
     expect(fields.bad).toEqual(['name', 'count', 'huge', 'on', 'tags', 'list', 'gone', 'absent'])
   })
 
+  test('an optional flag or list of texts reads as served, null when null or left out, and is noted only for another type', () => {
+    const fields = new Fields({ on: true, off: false, tags: ['a', 'b\u0007'], none: null, word: 'yes', mixed: ['a', 2] })
+    expect(fields.flagOrNull('on')).toBe(true)
+    expect(fields.flagOrNull('off')).toBe(false)
+    expect(fields.textsOrNull('tags')).toEqual(['a', `b${CONTROL_SHOWN}`])
+    expect(fields.flagOrNull('none')).toBeNull()
+    expect(fields.textsOrNull('none')).toBeNull()
+    expect(fields.flagOrNull('absent')).toBeNull()
+    expect(fields.textsOrNull('absent')).toBeNull()
+    expect(fields.bad).toEqual([])
+    expect(fields.flagOrNull('word')).toBeNull()
+    expect(fields.textsOrNull('mixed')).toBeNull()
+    expect(fields.bad).toEqual(['word', 'mixed'])
+  })
+
   test('an optional field reads null when null or left out, and is noted only for another type', () => {
     const fields = new Fields({ note: 'kept', size: 2.5, empty: null, wrong: 7, worded: '2' })
     expect(fields.textOrNull('note')).toBe('kept')
