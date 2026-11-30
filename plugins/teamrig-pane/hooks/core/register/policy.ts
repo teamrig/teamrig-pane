@@ -8,15 +8,16 @@ import { clipEnd } from '../core/clip.ts';
 import { SecretScanner } from '../core/secrets.ts';
 import { parseDeadline, parseUtcDay, parseUtcDeadline, showStored, storedText } from '../core/time.ts';
 import type { TimeZone } from '../core/zone.ts';
-import { waitAnswerersOf } from './approval.ts';
+import { approvalRolesOf, waitAnswerersOf } from './approval.ts';
 import { blockerHold } from './blocker-hold.ts';
 import type { SlicedGoal } from './focus.ts';
 import { NO_GOAL_TAGS } from './goals.ts';
-import { AFFECTS_FLAG, AFFECTS_USAGE, CARD_FLAGS, cardProblem, cardTexts, GATE_FLAG, gateOf, gateUsage, keptCard, OPTION_SEPARATOR, proofWordOf, RUN_FLAG, sameCard, SECURITY_FLAG, typedHandStep, WHY_ASK_FLAG, whyAskUsage, type DecisionCard } from './card.ts';
+import { AFFECTS_FLAG, AFFECTS_USAGE, CARD_FLAGS, cardProblem, COMMIT_FLAG, cardTexts, GATE_FLAG, gateOf, gateUsage, keptCard, OPTION_SEPARATOR, proofWordOf, RUN_FLAG, sameCard, SECURITY_FLAG, typedHandStep, WHY_ASK_FLAG, whyAskUsage, type DecisionCard } from './card.ts';
+import { cardDigest } from './card-digest.ts';
 import { holdsDescription } from './description-cut.ts';
 import { auditOf, HAND_STEP_KINDS, handStepFileProblem, shortSha256, type AuditPin } from './hand-step.ts';
 import { verdictIsCurrent, verdictReadOf, type SecurityVerdictPin } from './security-verdict.ts';
-import { ITEM_TYPES, sizeProblem, type ApprovalVerdict, type ItemType, type TaskFieldName, type TaskFields, type TaskPrep } from './events.ts';
+import { ITEM_TYPES, sizeProblem, type ApprovalVerdict, type ItemType, type TaskFieldName, type TaskFields, type TaskLevel, type TaskPrep } from './events.ts';
 import { droppedApproval, isRepark, taskNumber, type RegisterState, type Task } from './fold.ts';
 import { commitsNamed } from './head-sha.ts';
 import { ACTIVE_STATUSES, BLOCKER_PRIORITY_ID, FOLLOWUP_STATUSES, GITHUB_SOURCE, hasIssueOrReason, IMPORT_SOURCES, isImportSource, isIssueRef, isTopPriority, priorityText, SESSION_NAME, WAIT_STATUSES, type ImportSource, type TaskStatus } from './model.ts';
@@ -28,7 +29,10 @@ import { dueStartHolds, dueVerifyHold, heldStart, startHolds, WATCH_USAGE } from
 import { isPeerWait, isReady, sameWait, sameWaits, unfinishedAfter, waitContext, waitSpelling, type PersonWait, type PersonWaitKind, type WaitReason } from './waits.ts';
 import { wipHold } from './wip.ts';
 import { MIGRATE_COMMAND } from '../permissions/service-commands.ts';
+import type { OwnerProofRecord } from '../owner-proof/record.ts';
+import type { ProofState } from '../owner-proof/state.ts';
 import { roleHolding } from '../permissions/service-roles.ts';
+import type { OwnerAnswer } from './owner-answer.ts';
 
 /** Team policy, applied on WRITE only: the parser accepts any well-formed history. */
 export type Verdict<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
@@ -48,10 +52,10 @@ export const IMPORT_STATUSES: readonly TaskStatus[] = ['open', 'done', 'dropped'
 /**
  * Fields the lead may change on a task someone else owns: who does it, how urgent, when, in what order and its size
  * (the lead plans the week), its type and critical mark, so the lead can mark another session's fix a bug, its
- * work class, as leaders triage the class of their sessions' tasks (T2076), the goal slice it prepares (T2453) and
- * its exemption from its owner's rest (T4948).
+ * work class, as leaders triage the class of their sessions' tasks (T2076), the goal slice it prepares (T2453),
+ * its exemption from its owner's rest (T4948) and its level, as a lead groups planned tasks under a feature (T5201).
  */
-export const LEAD_FIELDS: readonly TaskFieldName[] = ['owner', 'priority', 'due', 'week', 'after', 'size', 'type', 'critical', 'pin', 'exempt', 'workClass', 'prepares'];
+export const LEAD_FIELDS: readonly TaskFieldName[] = ['owner', 'priority', 'due', 'week', 'after', 'size', 'type', 'critical', 'pin', 'exempt', 'workClass', 'prepares', 'level'];
 
 /**
  * Fields the lead may change on a task whose owner is no session of the team any more (a retired hire, a session that
@@ -82,9 +86,14 @@ export interface AddInput {
   readonly critical?: boolean;
   /** Its work class (`--class`), one of `focus.classes`; absent: not set, read as `focus.defaultClass` (T2076). */
   readonly workClass?: string;
+  /** Its level (`--level`, T5201): `feature` groups the tasks it is planned after; absent: a plain task. */
+  readonly level?: TaskLevel;
 }
 
-/** A task for a GitHub issue: its source is GITHUB_SOURCE and its ref the issue's (sync/map.ts). */
+/**
+ * A task of source GITHUB_SOURCE for a GitHub issue, or for an outside pull request the watcher answers
+ * (sync/pull-news.ts): its ref is the issue's or the pull request's (sync/map.ts).
+ */
 export interface ImportInput {
   readonly title: string;
   /** The issue's body, cleaned and cut to MAX_DESCRIPTION; null for an empty body. */
@@ -92,9 +101,11 @@ export interface ImportInput {
   readonly owner: string;
   readonly ref: string;
   readonly priority: number;
+  /** When it is due, `YYYY-MM-DD HH:MM` UTC: a pull request's answer target; absent for an issue, which has none. */
+  readonly due?: string;
 }
 
-/** The fields the import keeps in step with GitHub; the rest of a task is the team's. */
+/** The fields the import keeps in step with the issue; the rest of a task is the team's. */
 export type ImportChanges = Partial<Pick<TaskFields, 'title' | 'description' | 'priority'>>;
 
 export interface StatusInput {
@@ -258,6 +269,10 @@ export interface DeferChange extends UpdateChange {
 /** A Decided (T1366): an update that changes no field, with what the owner decided and the waits left without the owner's. */
 export interface DecideChange extends DeferChange {
   readonly decided: true;
+  /** The owner's signed proof of this answer (T4758 C1), kept on the Decided while the proof is on. */
+  readonly ownerProof?: OwnerProofRecord;
+  /** The owner's own answer (T5900): `owner decide` writes it, a leader's `update --decided` never. */
+  readonly answer?: OwnerAnswer;
 }
 
 /** An owner's action from the pane (T1298): an update written as `by`, the team's register.ownerSource. */
@@ -265,8 +280,20 @@ export interface OwnerChange extends UpdateChange {
   readonly by: string;
 }
 
-/** The owner's answer to a card from the pane (T4078): one of its options by its number (from 1), or yes or no to an approval. */
-export type OwnerAnswer = { readonly kind: 'option'; readonly option: number } | { readonly kind: 'approve' } | { readonly kind: 'decline' };
+/** The owner's signed proof of an answer (T4758 C1), with the team whose `owner decide` asked for it. */
+export interface SignedAnswer {
+  readonly team: string;
+  readonly record: OwnerProofRecord;
+}
+
+/**
+ * The act the owner's proof of an answer signs: `owner decide <team>/T<id>` and `--approve`, `--decline` or
+ * `--option <n>`. The one builder both the proof's request and its check use, so the two never drift apart (T5912).
+ */
+export function ownerDecideAct(team: string, id: string, answer: OwnerAnswer): readonly string[] {
+  const words = answer.kind === 'option' ? ['--option', String(answer.option)] : [`--${answer.kind}`];
+  return ['owner', 'decide', `${team}/${id}`, ...words];
+}
 
 /**
  * An audit: an update that changes no field and pins either a hand step file for the task at its sha256 (T2312) or
@@ -327,9 +354,12 @@ export class RegisterPolicy {
   /** Who answers a `kind` wait on the owner's task in words: its approvers, and the security reviewer too when it answers one. */
   private answerersText(owner: string, kind: PersonWaitKind): string {
     const leaders = this.tree.approversOf(owner);
-    const reviewer = waitAnswerersOf(this.tree, this.config.roles, owner)[kind].find((who) => !leaders.includes(who));
+    const roles = approvalRolesOf(this.config);
+    const others = waitAnswerersOf(this.tree, roles, owner)[kind].filter((who) => !leaders.includes(who));
+    const reviewer = others.find((who) => who === roles.securityReviewer);
     const approvers = this.approversText(owner);
-    return reviewer === undefined ? approvers : `${approvers} or the security reviewer (${reviewer})`;
+    const named = reviewer === undefined ? approvers : `${approvers} or the security reviewer (${reviewer})`;
+    return others.some((who) => who !== reviewer) ? `${named} or, on the answerer's own task, another session of the team` : named;
   }
 
   /** The caller must be on the roster before writing anything. */
@@ -397,6 +427,7 @@ export class RegisterPolicy {
       workClass: this.classSpelling(input.workClass ?? null),
       // A lead marks what a task prepares with `update` once it exists, where the policy knows who marks it.
       prepares: null,
+      level: input.level ?? null,
     };
     if (fields.description === null && this.config.register.requireDescription) {
       return refuse(DESCRIPTION_NEEDED);
@@ -690,6 +721,7 @@ export class RegisterPolicy {
    * file only while an audit pins it (runProblem), and a card keeps it only while it asks the owner (T2312).
    * `--affects` goes only with a wait on the owner's decision or approval, and a card keeps it only while that holds;
    * while cards are required, a card asking the owner about a test, measure or proof asks only with it (proofCard, T2623).
+   * `--commit` goes only with a wait on the owner's approval, and a card keeps it only while that holds (T5900).
    */
   private cardChange(task: Task, input: StatusInput, waits: readonly WaitReason[]): Verdict<DecisionCard | null> {
     const asks = waits.filter((reason): reason is PersonWait => reason.kind === 'decision' || reason.kind === 'approval');
@@ -705,6 +737,10 @@ export class RegisterPolicy {
     }
     const ordered = task.source === ownerSource && owners.length > 0;
     const decidesOwner = owners.some((reason) => reason.kind === 'decision');
+    const approvesOwner = owners.some((reason) => reason.kind === 'approval');
+    if (given?.commit !== undefined && !approvesOwner) {
+      return refuse(`${COMMIT_FLAG} names the commit ${ownerSource} approves, which the owner's proof signs: it goes only with a wait on ${ownerSource}'s approval`);
+    }
     if (given?.whyAsk !== undefined && !ordered) {
       return refuse(`${WHY_ASK_FLAG} says why ${ownerSource} is asked about what ${ownerSource} ordered: it goes only with a wait on ${ownerSource}'s decision or approval of a task from ${ownerSource}`);
     }
@@ -719,7 +755,7 @@ export class RegisterPolicy {
       return refuse(`${GATE_FLAG} "${given.gate}" is no owner gate [ownerGates] and no business decision: ${gateUsage(this.config.ownerGates)}`);
     }
     const kept = WAIT_STATUSES.includes(task.status) ? task.card : null;
-    const before = kept === null ? null : keptCard(kept, { whyAsk: ordered, gate: decidesOwner, run: owners.length > 0, affects: owners.length > 0 });
+    const before = kept === null ? null : keptCard(kept, { whyAsk: ordered, gate: decidesOwner, run: owners.length > 0, affects: owners.length > 0, commit: approvesOwner });
     if (given === undefined) {
       if (before !== null || owners.length === 0 || !requireDecisionCard || ordered) {
         return this.ownerAsk(task, owners, before);
@@ -740,6 +776,7 @@ export class RegisterPolicy {
       ...(parts.gate === undefined ? {} : { gate: parts.gate }),
       ...(parts.run === undefined ? {} : { run: parts.run }),
       ...(parts.affects === undefined ? {} : { affects: parts.affects }),
+      ...(parts.commit === undefined ? {} : { commit: parts.commit }),
       ...(parts.security === true ? { security: true } : {}),
     };
     const problem = cardProblem(card, asks.some((reason) => reason.kind === 'decision'));
@@ -813,6 +850,24 @@ export class RegisterPolicy {
    * on a wait on the session's leader, and keeps its parts when the wait moves to the owner.
    */
   private securityProblem(task: Task, card: DecisionCard): string | undefined {
+    const gap = this.securityGap(task, card);
+    if (gap === undefined) {
+      return undefined;
+    }
+    const { ownerSource } = this.config.register;
+    const leader = this.leaderOf(task);
+    const first = leader === undefined ? 'set the card on a wait on the security reviewer first' : `set the card on a wait on your leader first (--waits decision:${leader})`;
+    const route = `${first}, have it read (${this.auditorsText(task.owner)}, with teamrig audit ${task.id} --verdict "<what the review found>"), then wait on ${ownerSource} with the card unchanged`;
+    const why = gap.stale ? `${gap.text}: an edit needs a new verdict (core rule 9)` : `${gap.text}: it reaches ${ownerSource} only with one (core rule 9)`;
+    return `${why}; ${route}`;
+  }
+
+  /**
+   * What securityProblem finds missing on a security-related card, without its route: no verdict, or a stale one
+   * (`stale`); undefined when the card needs none or holds a current one. The owner's answer is held to the same rule
+   * (ownerDecide), as the card, or the team's security gates, can change while the card sits on the owner (#1517).
+   */
+  private securityGap(task: Task, card: DecisionCard): { readonly text: string; readonly stale: boolean } | undefined {
     const gate = card.gate?.toLowerCase();
     const gated = gate !== undefined && this.config.securityGates.some((security) => security.toLowerCase() === gate);
     if (card.run !== undefined || (!gated && card.security !== true)) {
@@ -823,14 +878,9 @@ export class RegisterPolicy {
       return undefined;
     }
     const { ownerSource } = this.config.register;
-    const leader = this.leaderOf(task);
-    const first = leader === undefined ? 'set the card on a wait on the security reviewer first' : `set the card on a wait on your leader first (--waits decision:${leader})`;
-    const route = `${first}, have it read (${this.auditorsText(task.owner)}, with teamrig audit ${task.id} --verdict "<what the review found>"), then wait on ${ownerSource} with the card unchanged`;
-    const why =
-      verdict === null
-        ? `${task.id}'s card ${gated ? `asks ${ownerSource} about ${card.gate}, a security gate [securityGates],` : `is marked ${SECURITY_FLAG}`} and has no security verdict: it reaches ${ownerSource} only with one (core rule 9)`
-        : `the security verdict ${verdict.by} gave on ${task.id}'s card read another question, options or recommendation: an edit needs a new verdict (core rule 9)`;
-    return `${why}; ${route}`;
+    return verdict === null
+      ? { text: `${task.id}'s card ${gated ? `asks ${ownerSource} about ${card.gate}, a security gate [securityGates],` : `is marked ${SECURITY_FLAG}`} and has no security verdict`, stale: false }
+      : { text: `the security verdict ${verdict.by} gave on ${task.id}'s card read another question, options or recommendation`, stale: true };
   }
 
   /** Who leads the task's owner: its sub-lead or the lead, and for the lead, the parent team's lead; undefined at the root. */
@@ -910,12 +960,13 @@ export class RegisterPolicy {
   /**
    * Decision and approval waits are for the task owner's leaders (the lead, and any sub-lead above it; for a child
    * team's lead, the parent team's lead) and the owner, an approval wait also for the security reviewer, on another's
-   * task (`waitAnswerersOf`): a peer's work is a task, waited on by its id, which clears by itself once that task
-   * finishes, where a peer's decision would hold the task until its owner noticed.
+   * task, and any session on the answerer's own (`waitAnswerersOf`, T3448): a peer's work is a task, waited on
+   * by its id, which clears by itself once that task finishes, where a peer's decision would hold the task until its
+   * owner noticed.
    */
   private personWaitProblem(task: Task, reason: PersonWait): string | undefined {
     const { ownerSource } = this.config.register;
-    if (!isPeerWait(reason, waitAnswerersOf(this.tree, this.config.roles, task.owner), ownerSource)) {
+    if (!isPeerWait(reason, waitAnswerersOf(this.tree, approvalRolesOf(this.config), task.owner), ownerSource)) {
       return undefined;
     }
     const answerers = this.answerersText(task.owner, reason.kind);
@@ -927,12 +978,13 @@ export class RegisterPolicy {
   /**
    * An answer to a task's approval wait (T684): only a leader above the task's owner answers (the lead, or a sub-lead,
    * T781; on a child team's lead's task, the parent team's lead, as `<team>/<id>`, T1140), or the security reviewer on
-   * another's task (T828), only a task waiting on its own approval, and always with a note, which the task's owner
-   * reads: what it checked, or why it declines. An approval of the owner's stays the owner's: no lead answers it.
+   * another's task (T828), or any other session on the answerer's own task (T3448), only a task waiting on its
+   * own approval, and always with a note, which the task's owner reads: what it checked, or why it declines. An
+   * approval of the owner's stays the owner's: no lead answers it.
    */
   approve(task: Task, caller: string, verdict: ApprovalVerdict, note: string | undefined): Verdict<ApprovalChange> {
     const { lead } = this.config.roles;
-    if (!waitAnswerersOf(this.tree, this.config.roles, task.owner).approval.includes(caller)) {
+    if (!waitAnswerersOf(this.tree, approvalRolesOf(this.config), task.owner).approval.includes(caller)) {
       return refuse(`only ${this.answerersText(task.owner, 'approval')} answers an approval of ${task.owner}'s`);
     }
     if (task.status !== 'waiting' || !task.waits.some((reason) => reason.kind === 'approval' && reason.who === caller)) {
@@ -990,11 +1042,11 @@ export class RegisterPolicy {
    * A Decided (T1366): the owner answered a card, a task's wait on the owner's decision or approval, at the meeting or
    * in a decision batch. Its owner or a leader above it records the answer, as {@link decideFrom} judges it.
    */
-  decide(task: Task, caller: string, note: string | undefined): Verdict<DecideChange> {
+  decide(task: Task, caller: string, note: string | undefined, proof: ProofState['kind']): Verdict<DecideChange> {
     if (caller !== task.owner && caller !== this.tree.lead && !this.tree.leads(caller, task.owner)) {
       return refuse(`only the owner (${task.owner}) or ${this.approversText(task.owner)} records a decision on ${task.id}`);
     }
-    return this.decideFrom(task, note);
+    return this.decideFrom(task, note, proof);
   }
 
   /**
@@ -1002,9 +1054,20 @@ export class RegisterPolicy {
    * caller the tree decides): only a task waiting on the owner is decided, always with a note saying what the owner
    * decided. The owner's decision and approval waits go; a waiting task's time waits go with them, as a time beside
    * the owner's wait is a Later (deferFrom), while a verifying task keeps its time and task waits, which say when its
-   * proof runs. The task stays in its status, marked decided (fold.ts), for its session to act on.
+   * proof runs. The task stays in its status, marked decided (fold.ts), for its session to act on. Once a key was
+   * enrolled (`proof` on or turned down), a session's Decided would clear an owner gate with no proof, a second way
+   * past the owner's gesture, so only the owner's own answer ({@link ownerDecide}) records one then (T5908 G2).
    */
-  decideFrom(task: Task, note: string | undefined): Verdict<DecideChange> {
+  decideFrom(task: Task, note: string | undefined, proof: ProofState['kind']): Verdict<DecideChange> {
+    if (proof !== 'off') {
+      const state = proof === 'on' ? 'on' : 'turned down';
+      return refuse(`the owner proof is ${state}, so no session records a Decided on ${task.id}: the owner answers its card with owner decide, signed by the owner's key`);
+    }
+    return this.decidedChange(task, note);
+  }
+
+  /** The Decided itself, as {@link decideFrom} describes it, for a session's record and the owner's own answer alike. */
+  private decidedChange(task: Task, note: string | undefined): Verdict<DecideChange> {
     const { ownerSource } = this.config.register;
     if (!waitsOnOwner(task, ownerSource)) {
       return refuse(`${task.id} waits on no decision or approval of ${ownerSource}: only such a card is decided`);
@@ -1029,17 +1092,57 @@ export class RegisterPolicy {
   /**
    * The owner's answer to a card from the pane (T4078), written as the owner (register.ownerSource): a Decided whose
    * note says which option of the card the owner chose, or that the owner approved or declined, judged as
-   * {@link decideFrom} judges one. An option answers a wait on the owner's decision whose card has that option; yes
-   * or no answers a wait on the owner's approval.
+   * {@link decidedChange} judges one, with or without the proof. An option answers a wait on the owner's decision whose card has that option; yes
+   * or no answers a wait on the owner's approval. With `read`, the digest of the card the owner read (cardDigest), only
+   * while the card still has it, so an option number never lands on a card edited in between. A security-related card
+   * needs its current verdict, as on its move to the owner (securityGap), since it may have changed while it sat on
+   * the owner (#1517). With `signed`, the owner's signed proof of the answer (T4758 C1), kept on the Decided only when
+   * it was signed on this team for this exact act (task and answer) and the card read, so a proof never lands on
+   * another answer, another team's task or a card edited after it was signed (T5912).
    */
-  ownerDecide(task: Task, answer: OwnerAnswer): Verdict<OwnerChange & DecideChange> {
+  ownerDecide(task: Task, answer: OwnerAnswer, read?: string, signed?: SignedAnswer): Verdict<OwnerChange & DecideChange> {
     const by = this.config.register.ownerSource;
+    const ownerProof = signed?.record;
+    const held = this.ownerAnswerHeld(task, read) ?? (signed === undefined ? undefined : proofHeld(task, answer, read, signed));
+    if (held !== undefined) {
+      return refuse(held);
+    }
     const note = this.ownerAnswerNote(task, answer);
     if (!note.ok) {
       return note;
     }
-    const decided = this.decideFrom(task, note.value);
-    return decided.ok ? ok({ ...decided.value, by }) : decided;
+    const decided = this.decidedChange(task, note.value);
+    if (!decided.ok) {
+      return decided;
+    }
+    return ok({ ...decided.value, by, answer, ...(ownerProof === undefined ? {} : { ownerProof }) });
+  }
+
+  /**
+   * Why the owner may not answer the card as it stands, checked before the answer itself so a card changed since it
+   * reached the owner is named as such: a `read` digest the card no longer has, or a security-related card without its
+   * current verdict (securityGap).
+   */
+  private ownerAnswerHeld(task: Task, read: string | undefined): string | undefined {
+    const by = this.config.register.ownerSource;
+    if (!waitsOnOwner(task, by)) {
+      return undefined;
+    }
+    if (task.card === null) {
+      return read === undefined ? undefined : `${task.id} has no card, so --read matches nothing: answer it without --read`;
+    }
+    if (read !== undefined) {
+      const now = cardDigest(task.card);
+      if (read.toLowerCase() !== now) {
+        return `--read ${shortSha256(read.toLowerCase())} is not ${task.id}'s card as it stands (now ${shortSha256(now)}): its question, options or recommendation changed since it was read; read the card again and answer that`;
+      }
+    }
+    const gap = this.securityGap(task, task.card);
+    if (gap === undefined) {
+      return undefined;
+    }
+    const when = gap.stale ? 'only after a new verdict' : 'only with one';
+    return `${gap.text}: ${by} answers it ${when} (core rule 9); its session has the card read (${this.auditorsText(task.owner)}, with teamrig audit ${task.id} --verdict "<what the review found>")`;
   }
 
   /** What the history keeps of the owner's answer: the option chosen by its number and words, or yes or no. */
@@ -1280,7 +1383,7 @@ export class RegisterPolicy {
 
   /**
    * The spelling `focus.classes` gives `workClass` when it names one in another case, so `--class maintenance` is stored
-   * as `Maintenance` instead of costing a retry (GeneralA6/teamrig#845); else `workClass` as given, for checkFields to judge.
+   * as `Maintenance` instead of costing a retry (teamrig/teamrig#845); else `workClass` as given, for checkFields to judge.
    */
   private classSpelling(workClass: string | null): string | null {
     if (workClass === null || this.config.focus.classes.includes(workClass)) {
@@ -1393,7 +1496,7 @@ export class RegisterPolicy {
     if (!input.ref.startsWith(prefix)) {
       return refuse(`ref ${input.ref} is not a ${source} ref: it starts with ${prefix}`);
     }
-    const fields: TaskFields = { ...input, source, due: null, goals: [], noGoal: false, week: null, after: [], size: null, type: null, critical: false, pin: null, exempt: null, workClass: null, prepares: null };
+    const fields: TaskFields = { ...input, source, due: input.due ?? null, goals: [], noGoal: false, week: null, after: [], size: null, type: null, critical: false, pin: null, exempt: null, workClass: null, prepares: null, level: null };
     const holder = [...state.tasks.values()].find((task) => task.ref === input.ref);
     if (holder !== undefined) {
       return refuse(`${holder.id} already has ref ${input.ref}`);
@@ -1534,8 +1637,8 @@ export class RegisterPolicy {
 const OWN_LIMITS: readonly string[] = ['title', 'description'];
 
 function pickFields(task: Task): TaskFields {
-  const { title, description, owner, source, ref, priority, due, goals, noGoal, week, after, size, type, critical, pin, exempt, workClass, prepares } = task;
-  return { title, description, owner, source, ref, priority, due, goals, noGoal, week, after, size, type, critical, pin, exempt, workClass, prepares };
+  const { title, description, owner, source, ref, priority, due, goals, noGoal, week, after, size, type, critical, pin, exempt, workClass, prepares, level } = task;
+  return { title, description, owner, source, ref, priority, due, goals, noGoal, week, after, size, type, critical, pin, exempt, workClass, prepares, level };
 }
 
 /** An update naming goals for a task said to serve none also clears that mark, which a task with goals cannot hold. */
@@ -1790,4 +1893,38 @@ function blankToNull(text: string | undefined): string | null {
 /** Titles compare case- and space-insensitively when looking for duplicates. */
 export function normaliseTitle(title: string): string {
   return title.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Why an owner's proof may not go on this task's Decided: it was signed on another team, for another task or answer
+ * (its whole act is compared to the one rebuilt from team, task and answer), for another card than the one read, or
+ * for another commit than the one the card asks the owner to approve.
+ */
+function proofHeld(task: Task, answer: OwnerAnswer, read: string | undefined, signed: SignedAnswer): string | undefined {
+  const { challenge } = signed.record;
+  if (challenge.team !== signed.team) {
+    return `the owner's proof was signed on team ${challenge.team}, not ${signed.team}`;
+  }
+  const expected = ownerDecideAct(signed.team, task.id, answer);
+  const named = challenge.act[2];
+  if (named !== expected[2]) {
+    return `the owner's proof was signed for ${named ?? 'no task'}, not ${expected[2]}`;
+  }
+  if (!sameWords(challenge.act, expected)) {
+    return `the owner's proof was signed for "${challenge.act.join(' ')}", not this answer "${expected.join(' ')}"`;
+  }
+  if (read === undefined || challenge.cardDigest !== read.toLowerCase()) {
+    return `the owner's proof was signed for another card than the one read: answer ${task.id} with --read and prove it again`;
+  }
+  // cardDigest leaves the card's commit out (T5900), so the commit the owner approves is compared on its own.
+  const commit = task.card?.commit ?? null;
+  if (challenge.commit !== commit) {
+    return `the owner's proof was signed for commit ${challenge.commit ?? 'none'}, not the card's ${commit ?? 'none'}: answer ${task.id} again and prove it`;
+  }
+  return undefined;
+}
+
+/** True when two argvs hold the same words in the same order. */
+function sameWords(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((word, index) => word === right[index]);
 }

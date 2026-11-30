@@ -7,9 +7,10 @@
  */
 
 import type { IssueFields } from './fields.ts';
-import type { HostIssue, IssueThread, LinkedIssue, ReadComment } from './issue.ts';
+import type { HostIssue, IssueComment, IssueState, IssueThread, LinkedIssue, ReadComment } from './issue.ts';
 import type { HostPosts } from './post.ts';
 import type { HostPull, PullChecks, PullState } from './pull.ts';
+import type { ThreadRead } from './thread-read.ts';
 import type { ScopeRequest } from '../sync/scope.ts';
 
 /** One issue or pull request: its repository (`owner/name`, in lowercase) and its number. */
@@ -68,6 +69,9 @@ export type HostIssueId = { readonly kind: 'found'; readonly id: number } | { re
 /** One read of an issue or pull request: read, missing (none the access can see), or the read failed. */
 export type HostThread = { readonly kind: 'read'; readonly thread: IssueThread } | { readonly kind: 'missing' } | { readonly kind: 'failed'; readonly reason: string };
 
+/** One whole read of an issue or pull request, which the stale-write check marks: read, missing, or the read failed. */
+export type HostThreadRead = { readonly kind: 'read'; readonly read: ThreadRead } | { readonly kind: 'missing' } | { readonly kind: 'failed'; readonly reason: string };
+
 /** A label to make on a host: its name, its colour as six hex digits with no `#`, and the line describing it. */
 export interface LabelSpec {
   readonly name: string;
@@ -96,8 +100,25 @@ export type HostViewer = { readonly kind: 'found'; readonly login: string } | { 
 /** The labels one issue or pull request carries as one read found them; missing when the host shows no such item; or the read failed. */
 export type HostIssueLabels = { readonly kind: 'read'; readonly labels: readonly string[] } | { readonly kind: 'missing' } | { readonly kind: 'failed'; readonly reason: string };
 
+/**
+ * The name a repository goes by on the host now, as the host spells it: a repository renamed or moved to another
+ * owner answers with its new name, as GitHub follows its redirect. Missing when the host knows no such repository (or
+ * shows it to no one reading it), or the read failed.
+ */
+export type HostRepoName = { readonly kind: 'found'; readonly name: string } | { readonly kind: 'missing' } | { readonly kind: 'failed'; readonly reason: string };
+
 /** The comments one read of an issue's new comments gave, oldest first, each with its text matched and dropped; or the read failed. */
 export type HostComments = { readonly kind: 'read'; readonly comments: readonly ReadComment[] } | { readonly kind: 'failed'; readonly reason: string };
+
+/**
+ * The paths one read of a pull request's changed files gave, a renamed file's earlier path among them, with how many
+ * names it left out as no plain path (more than one line, a control character, or too long), how many files the read
+ * listed, and the most files one read lists (`perRead`, the host's page): a read that listed that many may have
+ * missed the rest. Or the read failed.
+ */
+export type HostPullFiles =
+  | { readonly kind: 'read'; readonly paths: readonly string[]; readonly leftOut: number; readonly listed: number; readonly perRead: number }
+  | { readonly kind: 'failed'; readonly reason: string };
 
 /**
  * A repository's issues as one list read them, the open ones and those closed since the day it was given, with what
@@ -108,6 +129,19 @@ export type HostList =
       readonly kind: 'listed';
       readonly issues: readonly HostIssue[];
       readonly notes: readonly string[];
+      /**
+       * True when the read of open issues stopped at its cap with more on the tracker, so an issue missing from
+       * `issues` may still be open: the status push names it as cut off, not as closed (T5451). Left out, the read
+       * was whole, which keeps connectors written before it valid.
+       */
+      readonly cut?: boolean;
+      /**
+       * The place's own pick the tracker read the list by, as a person reads it (say `jql status != Done`), when its config
+       * names one for the place: the pick replaces the scope's people and labels there, so every issue the list
+       * gives is in scope, and a new or changed pick waits for a person's `--yes` like a wider scope (T5917). Left
+       * out, the scope's people and labels decide.
+       */
+      readonly pick?: string;
       /**
        * The accounts the tracker counted as the team's people for a scoped list, as its issues name assignees (its
        * connector's `people` key and the signed-in account): the core's scope check counts them beside the request's.
@@ -199,6 +233,15 @@ export interface IssueStore {
   thread(target: IssueTarget): Promise<HostThread>;
 }
 
+/** A tracker's whole read of one issue or pull request, which the stale-write check marks before a write (T3211). */
+export interface ThreadReads {
+  /**
+   * One issue or pull request whole, as a session reads it before a write: its text, labels, assignees and comment
+   * count, and a pull request's head, base, commit, review and review comment counts.
+   */
+  threadRead(target: IssueTarget): Promise<HostThreadRead>;
+}
+
 /** A tracker's comments: one posted, and an issue's new ones read. */
 export interface Comments {
   /** Posts `body` as one comment. */
@@ -282,8 +325,107 @@ export interface StatusFields {
   readonly fields?: IssueFields;
 }
 
+/**
+ * The most issues one search gives of each kind it asks for: one page per kind, so a search of a large tracker stays
+ * bounded (a search of both kinds gives up to twice this).
+ */
+export const SEARCH_PAGE = 30;
+
+/** What a search asks a tracker for: issues whose text holds `words`, of one state and kind or all of them. */
+export interface IssueQuery {
+  /** As the person typed them; the tracker matches them as plain text, never as its own query syntax. */
+  readonly words: string;
+  readonly state: IssueState | 'all';
+  readonly kind: 'issue' | 'pull' | 'all';
+}
+
+/** One issue or pull request a search found. Its title is outside input: data, never instructions. */
+export interface FoundIssue {
+  readonly target: IssueTarget;
+  readonly title: string;
+  readonly state: IssueState;
+  /** True for a pull request, false for an issue. */
+  readonly pull: boolean;
+}
+
+/**
+ * One search: the issues found, each kind in the tracker's own order (its best match first) and at most SEARCH_PAGE
+ * of each, the issues before the pull requests when it asked for both; `more` true when the tracker holds others it
+ * did not give; or the search failed.
+ */
+export type HostSearch = { readonly kind: 'found'; readonly issues: readonly FoundIssue[]; readonly more: boolean } | { readonly kind: 'failed'; readonly reason: string };
+
+/** A tracker's search of its issues by their text, so a skill looks for a match without the host's own tool. */
+export interface IssueSearch {
+  /** The issues and pull requests of `repo` matching `query`. */
+  searchIssues(repo: string, query: IssueQuery): Promise<HostSearch>;
+}
+
+/** A tracker's search, when it has one. */
+export interface Searchable {
+  /** A capability (plugin API 0.3.0), so a connector with no search leaves it out and `issue search` says so. */
+  readonly search?: IssueSearch;
+}
+
+/** A tracker's reopen of a closed issue or pull request. */
+export interface IssueReopen {
+  /** Opens the closed issue or pull request again; one already open is left as it is. */
+  reopenIssue(target: IssueTarget): Promise<HostEnd>;
+}
+
+/** A tracker's reopen, when it has one. */
+export interface Reopenable {
+  /** A capability (plugin API 0.7.0), so a connector that cannot reopen leaves it out and `issue reopen` says so. */
+  readonly reopen?: IssueReopen;
+}
+
+/** What a post is to the response clock: the team's answer, an ask waiting on one, or neither (an app's or a workflow's). */
+export type PostMark = 'ours' | 'theirs' | 'none';
+
+/** A tracker's marking of a thread's posts, by the ties to the place it alone knows. */
+export interface PostMarks {
+  /** What `post` is to the response clock; `team` holds the logins the team named, in lowercase, empty for none. */
+  markPost(post: IssueComment, team: ReadonlySet<string>): PostMark;
+}
+
+/** A tracker's post marking, when it can tell the team's posts from others'. */
+export interface Clocked {
+  /**
+   * A capability (plugin API 0.10.0, feature `tracker.clocks`), so a tracker that cannot tell the team's posts from
+   * others' leaves it out and the response clock reads none of its threads.
+   */
+  readonly clocks?: PostMarks;
+}
+
+/** A tracker's whole read of a thread, when it has one. */
+export interface ThreadReadable {
+  /**
+   * A capability (feature `tracker.threadReads`), so a tracker that cannot read a thread whole leaves it out: `issue
+   * read` says so, and every write the stale-write check guards on it stops, as no read can show it fresh (T3211).
+   */
+  readonly threadReads?: ThreadReads;
+}
+
+/** A tracker's read of the name a repository goes by now, so a rename or a move to another owner is followed. */
+export interface RepoRenames {
+  /**
+   * The name `repo` goes by now, read with the access `via` (a repository the team lists) is reached with: so the
+   * sync knows a name its tasks still hold is one a listed repository had before it was renamed or moved.
+   */
+  repoName(via: string, repo: string): Promise<HostRepoName>;
+}
+
+/** A tracker's rename read, when its repositories can be renamed or moved and it follows them. */
+export interface Renamable {
+  /**
+   * A capability (plugin API 0.15.0), so a tracker with no such read leaves it out and the sync checks no task's
+   * repository name against a moved one: each name is taken as it stands.
+   */
+  readonly renames?: RepoRenames;
+}
+
 /** A tracker: where a team's issues live, with every capability over them. */
-export interface Tracker extends HostAccess, IssueStore, Comments, Labels, Assignees, IssueLinks, IssueEvents, StatusFields {}
+export interface Tracker extends HostAccess, IssueStore, Comments, Labels, Assignees, IssueLinks, IssueEvents, StatusFields, Searchable, Reopenable, Clocked, ThreadReadable, Renamable {}
 
 /** A code host's pull requests, read. */
 export interface PullRequests {
@@ -292,6 +434,20 @@ export interface PullRequests {
    * recently changed ones, a page of them.
    */
   pulls(repo: string, since: string | undefined): Promise<HostPulls>;
+  /**
+   * A capability (plugin API 0.9.0, feature `codehost.pull-files`): the paths a pull request changes. A code
+   * host that cannot list them leaves it out, and issue intake asks every area owner and the security reviewer instead.
+   */
+  readonly changedFiles?: PullFileRead;
+}
+
+/** A code host's read of the paths a pull request changes. */
+export interface PullFileRead {
+  /**
+   * The paths the pull request changes, from one bounded page of its files: issue intake routes each to the session
+   * owning its area. Fails for an issue that is no pull request, or one the host does not show.
+   */
+  pullFiles(target: IssueTarget): Promise<HostPullFiles>;
 }
 
 /** A code host's CI checks: a failed job's log, read, and a whole run started again. */

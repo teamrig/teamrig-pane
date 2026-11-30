@@ -8,6 +8,9 @@ import type { NeedKind } from '../tabs/need-kind.ts';
 import type { ServiceCommand } from '../permissions/service-commands.ts';
 import type { ChangeSourceId } from '../changes/ids.ts';
 import type { ImportScope } from '../sync/scope.ts';
+import type { LevelNamesSetting } from '../register/level-names.ts';
+import type { OwnerProofAdapterId } from '../owner-proof/port.ts';
+import type { PinnedKey } from '../owner-proof/pin.ts';
 
 /** The config format this code reads and writes. Older files are migrated in memory on load. */
 export const CONFIG_VERSION = 10;
@@ -49,7 +52,7 @@ export interface RegisterReviewConfig {
 }
 
 export interface RegisterCheckConfig {
-  /** An active task untouched this long is STALE. */
+  /** An in-progress task past this many hours in progress, summed over its stretches, is STALE; time open, waiting or verifying never counts. */
   readonly staleAfterHours: number;
   /** An open task its owner has not touched this long after assignment is NOT-PICKED-UP. */
   readonly notPickedUpAfterHours: number;
@@ -231,6 +234,12 @@ export interface ChangesConfig {
   readonly sources: readonly ChangeSourceId[];
 }
 
+/** What teamrig prints for each level of work (src/register/level-names.ts): labels only, never a command's words. */
+export interface LevelsConfig {
+  /** `auto` (the one tracker in use that declares names, else the default set), a tracker preset's name, or a map of every level. */
+  readonly names: LevelNamesSetting;
+}
+
 /** Privileged commands a reviewer approved, run by `teamrig exec` (src/exec/). */
 export interface ExecConfig {
   /**
@@ -253,6 +262,19 @@ export interface PushGuardConfig {
   readonly pushToProtected: PushToProtected;
   /** The team's review gate entries, read on top of teamrig's generic list: adding one narrows, none removes a generic one. */
   readonly reviewPaths: readonly ReviewPath[];
+  /**
+   * The only paths, as review globs read the way `reviewPaths` reads them, an outside pull request may touch and merge
+   * on the answerer's own approval of its head (T3448). Every other path is sensitive, so a new one is until a team
+   * lists it.
+   */
+  readonly lowRiskPaths: readonly string[];
+  /**
+   * The paths, as review globs, that stay sensitive inside `lowRiskPaths` (T3448), as the generic review paths and the
+   * `reviewPaths` entries do. A change touching a sensitive path merges once the security reviewer approved its head (a
+   * leader's approval clears it too); one touching only low-risk paths, on the answerer's own approval. Every shipped
+   * host's declared repository globs (`HostDeclaration.repoGlobs`) stay sensitive whatever this list says.
+   */
+  readonly sensitivePaths: readonly string[];
 }
 
 /**
@@ -596,8 +618,8 @@ export interface TurnLogConfig {
 
 export const UI_MODES = ['terminal', 'window', 'both'] as const;
 /**
- * Where `teamrig ui` shows the UI (T5105): `terminal` in the terminal it is run in, `window` in a window of its own,
- * `both` in the two at once.
+ * Where `teamrig ui` shows the UI (T5105): `terminal` in the terminal it is run in, or beside the session (a tmux split, a Windows Terminal tab) when
+ * that is no terminal a person types in, `window` in a window of its own, `both` in the two at once.
  */
 export type UiMode = (typeof UI_MODES)[number];
 
@@ -605,14 +627,28 @@ export function isUiMode(value: unknown): value is UiMode {
   return UI_MODES.some((mode) => mode === value);
 }
 
-/** The dedicated UI `teamrig ui` starts (T4761). */
+/** The dedicated UI `teamrig ui` starts (T4761): always the released UI this teamrig pins (T5129). */
 export interface UiConfig {
   readonly mode: UiMode;
-  /**
-   * The absolute path of a UI entry script to start in place of the released UI: a build of one's own, for work on
-   * the UI itself. Absent: the released UI.
-   */
-  readonly path?: string;
+}
+
+/**
+ * How the owner proves an act is their own (T4758): a challenge signed by a key behind the OS's own gesture (Windows
+ * Hello, Touch ID, polkit, a security key), checked against the keys pinned here. Before the key's prompt, teamrig
+ * shows the act and the challenge's short code; a key prompt not started there is to be declined.
+ */
+export interface OwnerProofConfig {
+  /** The OS gesture that signs; none: no act asks for a proof, as before this key. */
+  readonly adapter: OwnerProofAdapterId;
+  /** How long a challenge stays signable, in seconds. */
+  readonly ttlSeconds: number;
+  /** The owner's enrolled public keys; a proof by any other key is refused. */
+  readonly pins: readonly PinnedKey[];
+}
+
+/** What only the team's owner holds. */
+export interface OwnerConfig {
+  readonly proof: OwnerProofConfig;
 }
 
 /**
@@ -758,6 +794,12 @@ export interface GithubConfig {
    * read after the assignees and before `sessions`, the first label in this list the issue carries winning.
    */
   readonly areaOwners: Readonly<Record<string, string>>;
+  /**
+   * The paths each area label of `areaOwners` holds (lowercase), such as `area:guard` for `src/push-guard/**`: globs read
+   * as the review gate reads them, each held to one repository by an `<owner>/<name>:` prefix, else matching in every one.
+   * `issue intake` asks the owner of each area an outside pull request changes for a review (areas.ts).
+   */
+  readonly areaPaths: Readonly<Record<string, readonly string[]>>;
   /** The session each repository's (lowercase) issues go to when none of their assignees is in `owners` and none of their labels in `areaOwners`; else the lead. */
   readonly sessions: Readonly<Record<string, string>>;
   /** How many days back closed issues are read, to finish the tasks they were imported as. */
@@ -783,6 +825,12 @@ export interface GithubConfig {
    */
   readonly acceptLabel: string;
   /**
+   * The GitHub logins (lowercase) design issues go to, such as the team owner: the status push assigns an open design
+   * issue no one is assigned to all of them, `issue migrate` each design issue it opens (T3487), and `issue assign` may
+   * add them before it is agreed (T5461); every other login stays refused there. Empty, the default: none.
+   */
+  readonly designAssignees: readonly string[];
+  /**
    * The score, from 0 to 1, at which a mirrored issue counts as a duplicate candidate of a new one: the cosine of
    * their TF-IDF word vectors (src/issues/similar.ts). Higher lists fewer, closer candidates.
    */
@@ -804,9 +852,9 @@ export interface GithubConfig {
   readonly watcher?: string;
   /**
    * The repository of `repos` a new task's issue opens in: while set, `teamrig add` opens the task's issue there with
-   * the public wording given (`--issue`, `--issue-body`), or records why the task stays local (`--local`), and adds no
-   * task with neither, so every task has its issue from the start. Unset, the default: an add opens an issue only when
-   * asked.
+   * the public wording given (`--issue`, `--issue-body`), records why the task stays local (`--local`) or why its issue
+   * opens later from the migrate role's holder (`--issue-later`), and adds no task with none of them, so every task has
+   * its issue from the start or says why not. Unset, the default: an add opens an issue only when asked.
    */
   readonly issueAtAdd?: string;
   /**
@@ -996,7 +1044,7 @@ export interface BudgetLiftConfig {
  * leaves one unset takes the team above's, unless it names another account (src/cli/kit.ts openKit), so the teams of
  * a tree read one week alike without a copy that drifts.
  */
-export const ACCOUNT_BUDGET_KEYS = ['enabled', 'account', 'accountLead', 'weeklyLimitW', 'subagentWeight', 'modelWeights', 'extraWPerUsd', 'reset', 'resets'] as const satisfies readonly (keyof BudgetConfig)[];
+export const ACCOUNT_BUDGET_KEYS = ['enabled', 'account', 'accountLead', 'weeklyLimitW', 'pinRateToLimit', 'homePartPct', 'subagentWeight', 'modelWeights', 'extraWPerUsd', 'reset', 'resets'] as const satisfies readonly (keyof BudgetConfig)[];
 
 /** The keys of ACCOUNT_BUDGET_KEYS as a team reads them, its own or the team above's. */
 export type AccountBudget = Pick<BudgetConfig, (typeof ACCOUNT_BUDGET_KEYS)[number]>;
@@ -1023,6 +1071,20 @@ export interface BudgetConfig {
   readonly accountLead?: string;
   /** The weekly limit in weighted tokens (W). Unset: the team above's (`AccountBudget`), else derived from the status line's weekly %. */
   readonly weeklyLimitW?: number;
+  /**
+   * Prices the week at `weeklyLimitW` ahead of the meter log's learned rate, and prices today's use and the week's
+   * used W at it too, never at the status line's points over this home's W. Set it when two homes (teamrig on two
+   * machines) share one Claude account: the status line counts both machines, the meter only this one, so a rate read
+   * from them comes out too low. Needs `weeklyLimitW`. Unset: the team above's (`AccountBudget`), else off.
+   */
+  readonly pinRateToLimit: boolean;
+  /**
+   * This home's fixed part of the account's week, in %, when two homes share one Claude account: the account's main
+   * lead sets it each week, and this home's day, its spare and the week left are read against that part, never
+   * against what the other home leaves. Below 100 needs `pinRateToLimit`. Unset: the team above's (`AccountBudget`),
+   * else 100, the whole week.
+   */
+  readonly homePartPct: number;
   /**
    * What one W of a subagent's transcript costs against the weekly limit, in W of a main session. The meter
    * multiplies each subagent call's W by it, so every W (and `weeklyLimitW`) is in main-session W. 1: alike.
@@ -1120,9 +1182,9 @@ export interface QueueConfig {
    * (`endFreeMb`) and commit charge (`commitMb`, `commitLimitMb`) at the kill; 0 samples nothing and records none.
    */
   readonly memorySampleSeconds: number;
-  /** A queued step, a merge or a deploy starts only while the host keeps this many MB free besides those held for it and for the small steps sharing the host. */
+  /** A queued step, a merge or a deploy starts only while the host keeps this many MB free besides those held for it and for the small steps sharing the host; an eighth of the host's RAM when that is less. */
   readonly memoryFloorMb: number;
-  /** The MB held for a small step whose need is neither learned from its past runs in the ledger nor declared with --memory-mb. */
+  /** The MB held for a small step whose need is neither learned from its past runs in the ledger nor declared with --memory-mb; a seventh of the host's RAM when that is less. */
   readonly smallReserveMb: number;
   /**
    * The least MB held for a heavy queued step, a merge or a deploy besides memoryFloorMb: it takes the host lock only
@@ -1273,7 +1335,17 @@ export interface MergeConfig {
    * fork. The branch itself is pushed to and deleted from origin either way.
    */
   readonly remote: string;
+  /**
+   * What the command is told to check before it merges, in `TEAMRIG_MERGE_CHECKS`: `full` (the whole suite) unless set;
+   * `changed` where the forge's required checks run the whole suite before the merge, so the command runs only the
+   * changed files' checks and the suite never runs twice (T3421). Only a merge command takes it: a plain push lands
+   * before any required check runs.
+   */
+  readonly checks: MergeChecks;
 }
+
+/** The checks a merge command runs before it merges: the whole suite, or only the changed files' (`MergeConfig.checks`). */
+export type MergeChecks = 'full' | 'changed';
 
 /** A check `teamrig deploy` asks before it deploys: a program and its arguments, run without a shell from the main checkout. */
 export interface DeployCheckConfig {
@@ -1333,9 +1405,9 @@ export interface DeliveryConfig {
   /** A deploy's check still running after this many seconds is stopped, and the deploy waits. */
   readonly checkTimeoutSeconds: number;
   /**
-   * Credential variables (core/child-env.ts CREDENTIAL_VARIABLES) the programs teamrig starts still get: queued and
-   * tested commands, merge, deploy and worktree hooks, `refresh.endCommand` and the team's sessions. The rest of that
-   * list is left out of each one's environment.
+   * Credential variables (core/child-env.ts) the programs teamrig starts still get: queued and tested commands, merge,
+   * deploy and worktree hooks, `refresh.endCommand` and the team's sessions. The rest of the list is left out of each
+   * one's environment, and, but for a session's, every variable with a credential name ending.
    */
   readonly passEnv: readonly string[];
   readonly freezes: FreezesConfig;
@@ -1348,7 +1420,8 @@ export interface DeliveryConfig {
 /**
  * How `teamrig worktree add --task` names a new branch, and so its worktree folder (src/worktree/branch-name.ts,
  * T2690): a pattern of `{type}`, `{id}`, `{issue}`, `{slug}` and `{session}`, `{id}` starting a part so the branch
- * tells whose it is. Branches made before, or named by hand, keep their names.
+ * tells whose it is. A new branch named by hand must match a pattern too while `enforce` is on (T1433); branches
+ * already there keep their names.
  */
 export interface BranchesConfig {
   /** The pattern for every branch type without its own, such as `{type}/{id}-{slug}` (`feat/t12-parser`). */
@@ -1361,6 +1434,11 @@ export interface BranchesConfig {
   readonly classes: Readonly<Record<string, string>>;
   /** The slug, made from the task's title, is cut at a word to at most this many characters. */
   readonly slugMax: number;
+  /**
+   * A new branch whose name matches none of the patterns is refused (T1433), so a project never mixes styles: by
+   * `worktree add`, and by the git push route and a queued ship unless origin has the branch already.
+   */
+  readonly enforce: boolean;
 }
 
 export interface AlertsConfig {
@@ -1372,8 +1450,8 @@ export interface AlertsConfig {
    */
   readonly pageWebhookEnv?: string;
   /**
-   * The absolute path of a one-line file holding that URL, read at each page, so the URL never sits in an environment,
-   * a log or a session's read. Wins over `pageWebhookEnv` when both are set.
+   * The absolute path, or one from `~/`, of a one-line file holding that URL, read at each page, so the URL never
+   * sits in an environment, a log or a session's read. Wins over `pageWebhookEnv` when both are set.
    */
   readonly pageWebhookFile?: string;
   /**
@@ -1473,6 +1551,12 @@ export interface RefreshConfig {
    */
   readonly handoverMaxBytes: number;
   /**
+   * A handover past this many bytes is still taken, with a note that it should move its how-tos to skills and its code
+   * map to a reference file, and `teamrig doctor` names its session: so a handover is cut before it reaches the cap.
+   * 0: no warning.
+   */
+  readonly handoverWarnBytes: number;
+  /**
    * A program (its path, then its arguments) run after an automatic restart ended a session, given Claude
    * Code's SessionEnd hook input (reason `clear`) on stdin: for a SessionEnd hook the end skipped, since on
    * Windows a process is ended without running them. Empty: none.
@@ -1559,10 +1643,29 @@ export interface RushConfig {
 }
 
 /**
- * Where `teamrig open` opens a session's tab: `auto` picks tmux inside tmux, else the platform's
- * terminal; `print` opens nothing and prints the command to run.
+ * How many hours each kind of tracker thread may wait for an answer of ours in words: a security report, a bug from
+ * outside, a contributor's pull request, a comment on a thread we hold, a feature ask or a question (src/sync/clock.ts).
  */
-export const TERMINALS = ['auto', 'tmux', 'windows-terminal', 'macos-terminal', 'gnome-terminal', 'konsole', 'x-terminal-emulator', 'print'] as const;
+export interface ReplyTargetHours {
+  readonly security: number;
+  readonly bug: number;
+  readonly pull: number;
+  readonly comment: number;
+  readonly feature: number;
+}
+
+/** The replies list: the threads that wait on the team for an answer, and how long each may wait. */
+export interface RepliesConfig {
+  /** Past 75% of its target a thread's owner is reminded once; past the target the lead is told it is late. */
+  readonly targetHours: ReplyTargetHours;
+}
+
+/**
+ * Where `teamrig open` opens a session's tab: `auto` picks tmux inside tmux, else the platform's
+ * terminal; `headless` runs the session with no window, an opt-in `auto` never picks (T5093); `print` opens nothing
+ * and prints the command to run.
+ */
+export const TERMINALS = ['auto', 'tmux', 'windows-terminal', 'macos-terminal', 'gnome-terminal', 'konsole', 'x-terminal-emulator', 'headless', 'print'] as const;
 export type TerminalChoice = (typeof TERMINALS)[number];
 
 export function isTerminalChoice(value: unknown): value is TerminalChoice {
@@ -1576,7 +1679,10 @@ export function isTerminalChoice(value: unknown): value is TerminalChoice {
 export interface HeadroomConfig {
   /** The MB a new session is counted to need while no session runs to measure; else the median running session's tree. */
   readonly sessionMb: number;
-  /** The most of the host's commit limit, in %, its commit charge may reach with the new session counted. */
+  /**
+   * The most of the host's commit limit, in %, its commit charge may reach with the new session counted; on Windows the
+   * limit its page files can grow to.
+   */
   readonly commitMaxPct: number;
   /** How long, in minutes, a session stays quiet before `teamrig close` may end it. */
   readonly closeIdleMinutes: number;
@@ -1587,6 +1693,11 @@ export interface HeadroomConfig {
   readonly floorMb?: number;
   /** How long, in minutes, a tab just opened holds the MB it was counted at, while it loads and free memory does not show it yet. */
   readonly loadMinutes: number;
+  /**
+   * The most tabs the team keeps open, its lead's counted: at it `teamrig open`, `hire --yes`, restore and the idle
+   * pass's reopen refuse every session but the lead (src/sessions/headroom.ts). Unset: no cap.
+   */
+  readonly maxTabs?: number;
 }
 
 /**
@@ -1636,6 +1747,38 @@ export interface OpenConfig {
   readonly teamWindow: boolean;
   readonly headroom: HeadroomConfig;
   readonly idle: IdleConfig;
+  /** The sandbox and approval every start of the team's sessions passes the host; unset, the host's own (T6012). */
+  readonly restriction: RestrictionConfig;
+}
+
+/**
+ * The sandboxes a start can ask a host for, in teamrig's words: commands write only where the host lets them read
+ * (`read-only`), in the workspace too (`workspace-write`), or anywhere (`none`). A host spells each its own way.
+ */
+export const LAUNCH_SANDBOXES = ['read-only', 'workspace-write', 'none'] as const;
+export type LaunchSandbox = (typeof LAUNCH_SANDBOXES)[number];
+
+export function isLaunchSandbox(value: unknown): value is LaunchSandbox {
+  return LAUNCH_SANDBOXES.some((sandbox) => sandbox === value);
+}
+
+/**
+ * The restriction a session starts under, each part left to the host's own config when unset. The approval is the
+ * host's own word (Codex CLI's `on-request`, `never`), as hosts share none; the host refuses one it cannot pass.
+ */
+export interface LaunchRestriction {
+  readonly sandbox?: LaunchSandbox;
+  readonly approval?: string;
+  /** Whether the session's commands reach the network under a workspace-write sandbox. */
+  readonly network?: boolean;
+}
+
+/**
+ * `open.restriction`: the team's restriction, and one per session over it, by id. One owner-gated key, so a session
+ * cannot loosen what its own next start runs under; every start passes it, a restart and a reopen too.
+ */
+export interface RestrictionConfig extends LaunchRestriction {
+  readonly sessions: Readonly<Record<string, LaunchRestriction>>;
 }
 
 /** What `teamrig statusline` shows beside the model and the plan's use of the week. */
@@ -1763,8 +1906,10 @@ export interface LaunchConfig {
   /** A Claude Code model alias, such as `best` or `opus`, or a full model id starting `claude-`. */
   readonly model?: string;
   readonly effort?: EffortLevel;
-  /** The session's project folder, an absolute path; unset, the team's (`TeamLink.project`). */
+  /** The session's project folder, an absolute path or one from `~/`; unset, the team's (`TeamLink.project`). */
   readonly project?: string;
+  /** The terminal the session opens and reopens in, such as `headless` for one no one watches; unset, `open.terminal` (T5093). */
+  readonly terminal?: TerminalChoice;
 }
 
 /** Character budgets for the text Claude Code puts in every call's context; `doctor` flags a file over its budget. */
@@ -1792,10 +1937,26 @@ export interface TeamLink {
   /** The team whose lead this team's lead reports to; a team with none is the root of its own tree. */
   readonly parent?: string;
   /**
-   * The team's project folder, an absolute path: where its CLAUDE.md and rule files sit, and where its sessions
-   * work unless their own `launch` entry names another. Unset, the folder holding the team's pointer file.
+   * The team's project folder, an absolute path or one from `~/`: where its CLAUDE.md and rule files sit, and where
+   * its sessions work unless their own `launch` entry names another. Unset, the folder holding the team's pointer
+   * file.
    */
   readonly project?: string;
+  /** Set when the team left a tree and became a root team (`teamrig team detach`, T5469); never beside a parent. */
+  readonly detached?: TeamDetached;
+}
+
+/**
+ * What a team keeps of the tree it left (T5469): its numbering goes on past every id the tree had issued, and the ids
+ * its tasks named in another register of the tree, whose status this home can no longer read, read as unknown.
+ */
+export interface TeamDetached {
+  /** The parent the team left. */
+  readonly from: string;
+  /** The lowest task number the team issues: one past the tree's highest at the detach. */
+  readonly firstId: number;
+  /** Task ids its waits and after lists named that another team's register held, as `T<n>`. */
+  readonly away: readonly string[];
 }
 
 /** The owner's daily meeting in the lead's tab (T2512). */
@@ -1854,10 +2015,16 @@ export interface KitConfig {
    * spelt as ownerGates spells it.
    */
   readonly securityGates: readonly string[];
+  /**
+   * The hosts the team's sessions run on, each a shipped host adapter's id, unique (T4752): it says which hosts'
+   * files install. A session names its running host itself; the first one is only the fallback for a bare CLI run.
+   */
+  readonly hosts: readonly string[];
   /** The local rules kept although they conflict with a core rule, each with the side that wins (`rules keep`). */
   readonly ruleConflicts: readonly RuleConflict[];
   readonly messages: MessagesConfig;
   readonly register: RegisterConfig;
+  readonly levels: LevelsConfig;
   readonly skills: SkillsConfig;
   readonly contextFiles: ContextFilesConfig;
   readonly lock: LockConfig;
@@ -1916,6 +2083,7 @@ export interface KitConfig {
   readonly meeting: MeetingConfig;
   readonly turnLog: TurnLogConfig;
   readonly ui: UiConfig;
+  readonly owner: OwnerConfig;
   readonly meetingNotices: MeetingNoticesConfig;
   /** Lets a shell line that only reads run without a permission prompt; off by default. */
   readonly readonlyShell: ReadonlyShellConfig;
@@ -1925,6 +2093,7 @@ export interface KitConfig {
   readonly hiring: HiringConfig;
   readonly burst: BurstConfig;
   readonly rush: RushConfig;
+  readonly replies: RepliesConfig;
   /** How `teamrig open` starts a session in a new terminal tab. */
   readonly open: OpenConfig;
   /** What `teamrig statusline` shows. */

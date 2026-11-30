@@ -1,15 +1,18 @@
 // Copied from teamrig's src/config/parse.ts by scripts/sync-core.ts: change it there, then run the sync.
+import { HOST_ADAPTERS } from '../composition/adapters.ts';
 import { ADMISSION_MODES, isAdmissionMode } from '../delivery/admission.ts';
 import { ASSIGNED_SCOPES, isAssignedScope } from '../sync/scope.ts';
 import { CHANGE_SOURCE_IDS, isChangeSourceId } from '../changes/ids.ts';
 import { deployTargetsOf } from '../delivery/targets.ts';
 import { ADDRESS_PATTERN, splitAddress } from '../core/address.ts';
 import { isRecord, type JsonRecord } from '../core/guards.ts';
+import { isHomePath } from './home-path.ts';
 import { isReservedName, NAME_PATTERN, NAME_RULE, RESERVED_NAMES } from '../core/ids.ts';
 import { isMinuteInSpan, parseUtcDeadline, utcMinuteOf } from '../core/time.ts';
 import { TimeZone } from '../core/zone.ts';
-import { FOLLOWUP_STATUSES, isTaskStatus, LEGACY_WAITING_HINT, LEGACY_WAITING_STATUS, REVIEW_STATUSES, SESSION_NAME, TASK_STATUSES, WORK_CLASS_NAME, type TaskStatus } from '../register/model.ts';
+import { FOLLOWUP_STATUSES, isTaskStatus, LEGACY_WAITING_HINT, LEGACY_WAITING_STATUS, REVIEW_STATUSES, SESSION_NAME, TASK_ID, TASK_STATUSES, WORK_CLASS_NAME, type TaskStatus } from '../register/model.ts';
 import { isItemType, ITEM_TYPES, type ItemType } from '../register/events.ts';
+import { readLevelNamesSetting } from '../register/level-names.ts';
 import { branchPatternProblem, isBranchType } from '../worktree/branch-name.ts';
 import { KEEP_RULE_PATTERN } from '../permissions/allow-rules.ts';
 import { isServiceCommand, SERVICE_COMMANDS, TEAM_HELD_COMMANDS, type ServiceCommand } from '../permissions/service-commands.ts';
@@ -21,6 +24,7 @@ import {
   DEFAULT_BUDGET,
   DEFAULT_BURST,
   DEFAULT_RUSH,
+  DEFAULT_REPLIES,
   DEFAULT_COMMITS,
   DEFAULT_CONTEXT_FILES,
   DEFAULT_FREEZES,
@@ -35,6 +39,7 @@ import {
   DEFAULT_HIRING,
   DEFAULT_EXEC,
   DEFAULT_CHANGES,
+  DEFAULT_LEVELS,
   DEFAULT_LOCK,
   DEFAULT_LEAD_BOUNDARY,
   DEFAULT_TURN_LOG,
@@ -42,12 +47,14 @@ import {
   DEFAULT_MEETING_NOTICES,
   DEFAULT_LOOPS,
   DEFAULT_MERGE_REMOTE,
+  DEFAULT_MERGE_CHECKS,
   DEFAULT_MESSAGES,
   DEFAULT_HEADROOM,
   DEFAULT_IDLE,
   DEFAULT_OPEN,
   DEFAULT_OWNER_GATES,
   DEFAULT_SECURITY_GATES,
+  DEFAULT_HOSTS,
   DEFAULT_COMMIT_GUARD,
   DEFAULT_DB_WRITE_GUARD,
   DEFAULT_SECRET_GUARD,
@@ -71,8 +78,11 @@ import {
   DEFAULT_MEETING,
   QUEUE_TTL_MARGIN_MINUTES,
   DEFAULT_UI,
+  DEFAULT_OWNER,
 } from './defaults.ts';
-import { isEffort, isModel } from './launch.ts';
+import { OWNER_PROOF_ADAPTERS, isOwnerProofAdapterId } from '../owner-proof/port.ts';
+import { SIGNATURE_ALGORITHMS, isSignatureAlgorithm, pinKeyProblem, type PinnedKey } from '../owner-proof/pin.ts';
+import { isApprovalWord, isEffort, isModel, isSandboxName, isTerminalName } from './launch.ts';
 import {
   APPLY_FLAG_PATTERN,
   BUDGET_ACCOUNT_MAX_LENGTH,
@@ -93,6 +103,7 @@ import {
 } from './limits.ts';
 import { HIRE_CAP_DROPPED, IDLE_RETIRE_DROPPED, LARGE_WINDOW_DROPPED } from './migrate.ts';
 import { ConfigReader, describe, isValidRegex, shortLine, type Check, type ConfigIssue } from './reader.ts';
+import { splitAreaGlob } from './areas.ts';
 import {
   AUTO_RESTART_LEAD,
   type AutoRestart,
@@ -131,6 +142,7 @@ import {
   isSecretWrites,
   isSkipHooks,
   isTerminalChoice,
+  isLaunchSandbox,
   isExpiringResetKind,
   isResetKind,
   isReviewMode,
@@ -151,9 +163,9 @@ import {
   SECRET_READS,
   SECRET_WRITES,
   SKIP_HOOKS,
-  TERMINALS,
   type AlertsConfig,
   type ChangesConfig,
+  type LevelsConfig,
   type ContextFilesConfig,
   type ExecConfig,
   type OtherAreaListing,
@@ -168,10 +180,12 @@ import {
   type BurstConfig,
   type BranchesConfig,
   type RushConfig,
+  type RepliesConfig,
   type DeliveryConfig,
   type DeliveryRepoConfig,
   type QueueConfig,
   type MergeConfig,
+  type MergeChecks,
   type DeployConfig,
   type DeployCheckConfig,
   type CommitsConfig,
@@ -185,9 +199,12 @@ import {
   type LeadBoundaryConfig,
   type KitConfig,
   type LaunchConfig,
+  type LaunchRestriction,
   type HeadroomConfig,
   type IdleConfig,
   type OpenConfig,
+  type RestrictionConfig,
+  type OwnerConfig,
   type PathsConfig,
   type PermissionsConfig,
   type PushToProtected,
@@ -213,6 +230,7 @@ import {
   WIP_MODES,
   type MeetingConfig,
   type PriorityConfig,
+  type TeamDetached,
   type TeamLink,
   type TurnLogConfig,
   type UiConfig,
@@ -228,6 +246,8 @@ export interface ConfigParse {
   /** Always filled: invalid fields take their defaults so read-only commands keep working. */
   readonly config: KitConfig;
   readonly issues: readonly ConfigIssue[];
+  /** Values left out that a newer teamrig may read; they keep writes running (#1478). */
+  readonly warnings: readonly ConfigIssue[];
 }
 
 const isSessionName: Check<string> = (name) =>
@@ -246,7 +266,7 @@ const isRepoName: Check<string> = (repo) =>
   /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9._-]{1,100}$/i.test(repo) ? undefined : 'expected a GitHub repository as owner/name';
 
 /** A GitHub login: letters, digits or -, starting with a letter or digit, at most 39 characters. */
-const GITHUB_LOGIN = /^[a-z0-9][a-z0-9-]{0,38}$/i;
+const isGithubLogin: Check<string> = (login) => (/^[a-z0-9][a-z0-9-]{0,38}$/i.test(login) ? undefined : 'expected a GitHub login: letters, digits or -, at most 39 characters');
 
 const BRANCH_NAME: Check<string> = (name) => (/^[^\s~^:?*[\\]+$/.test(name) ? undefined : 'not a valid branch name');
 
@@ -387,11 +407,16 @@ function readLeads(read: ConfigReader, raw: JsonRecord, sessions: readonly strin
   return Object.fromEntries(leads);
 }
 
+/** Whether `text` is one line naming a path in full: absolute, or from the home folder (`~/…`, `expandConfigHomePaths`). */
+function isFullPathLine(text: string): boolean {
+  return !/[\r\n]/.test(text) && (ABSOLUTE_PATH.test(text) || isHomePath(text));
+}
+
 /** A folder named in full, on one line: a relative one would turn on whichever folder a command runs in. */
-const isAbsoluteFolder: Check<string> = (text) => (/[\r\n]/.test(text) || !ABSOLUTE_PATH.test(text) ? 'expected an absolute folder path on one line' : undefined);
+const isAbsoluteFolder: Check<string> = (text) => (isFullPathLine(text) ? undefined : 'expected an absolute folder path, or one from ~/, on one line');
 
 /** A file named in full, on one line: a hook reads it from whichever folder its session runs in. */
-const isAbsoluteFile: Check<string> = (text) => (/[\r\n]/.test(text) || !ABSOLUTE_PATH.test(text) ? 'expected an absolute file path on one line' : undefined);
+const isAbsoluteFile: Check<string> = (text) => (isFullPathLine(text) ? undefined : 'expected an absolute file path, or one from ~/, on one line');
 
 /** The owner gate `typed` names, as `ownerGates` spells it, case aside; undefined when it names none. */
 function ownerGateNamed(typed: string, ownerGates: readonly string[]): string | undefined {
@@ -428,6 +453,39 @@ function readSecurityGates(read: ConfigReader, raw: JsonRecord, ownerGates: read
 }
 
 /**
+ * `hosts` (T4752): the hosts the team's sessions run on, each a shipped host adapter's id. An unknown id or a repeat
+ * is an issue and dropped, so the list kept is bounded by the shipped adapters; a list left empty takes the default,
+ * since a team runs on at least one host.
+ */
+function readHosts(read: ConfigReader, raw: JsonRecord): readonly string[] {
+  const shipped = Object.keys(HOST_ADAPTERS);
+  const seen = new Set<string>();
+  const hosts = read.list(
+    raw,
+    'hosts',
+    '',
+    DEFAULT_HOSTS,
+    (value, itemPath) => {
+      const host = read.stringItem(value, itemPath, oneOf(shipped));
+      if (host === undefined) {
+        return undefined;
+      }
+      if (seen.has(host)) {
+        read.report(itemPath, `"${host}" is listed twice`);
+        return undefined;
+      }
+      seen.add(host);
+      return host;
+    },
+  );
+  if (hosts.length === 0) {
+    read.report('hosts', 'expected at least one host');
+    return DEFAULT_HOSTS;
+  }
+  return hosts;
+}
+
+/**
  * `launch`: a model, an effort and a project folder for sessions on the team. A wrong field is reported and
  * left out, so the session starts on Claude Code's own choice (or, for the lead, the lead's default) for it,
  * and in the team's folder.
@@ -447,10 +505,12 @@ function readLaunch(read: ConfigReader, raw: JsonRecord, sessions: readonly stri
     const model = read.optionalString(entry, 'model', path, isModel);
     const effort = read.optionalString(entry, 'effort', path, isEffort);
     const project = read.optionalString(entry, 'project', path, isAbsoluteFolder);
+    const terminal = read.optionalString(entry, 'terminal', path, isTerminalName);
     launch[id] = {
       ...(model === undefined ? {} : { model }),
       ...(isEffortLevel(effort) ? { effort } : {}),
       ...(project === undefined ? {} : { project }),
+      ...(isTerminalChoice(terminal) ? { terminal } : {}),
     };
   }
   return launch;
@@ -473,12 +533,33 @@ function readTeam(read: ConfigReader, raw: JsonRecord): TeamLink | undefined {
   if (id === '') {
     return undefined;
   }
-  const where = project === undefined ? {} : { project };
+  const detached = readDetached(read, section);
+  const where = { ...(project === undefined ? {} : { project }), ...(detached === undefined || parent !== undefined ? {} : { detached }) };
+  if (detached !== undefined && parent !== undefined) {
+    read.report('team.detached', 'is set beside team.parent; a detached team is a root team: drop one of them');
+  }
   if (parent === id) {
     read.report('team.parent', 'is the team itself; a root team has no parent');
     return { id, ...where };
   }
   return { id, ...(parent === undefined ? {} : { parent }), ...where };
+}
+
+/** `team.detached` (T5469): the parent left, the first id the team issues, and the ids of the tree it waited on. */
+function readDetached(read: ConfigReader, team: JsonRecord): TeamDetached | undefined {
+  const value = team['detached'];
+  const section = read.section(team, 'detached', 'team');
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const issues = read.issues.length;
+  const from = read.requiredString(section, 'from', 'team.detached', isSessionName);
+  const firstId = read.optionalInteger(section, 'firstId', 'team.detached', { min: 1 });
+  if (section['firstId'] === undefined) {
+    read.report('team.detached.firstId', 'is required');
+  }
+  const away = read.stringList(section, 'away', 'team.detached', [], (id) => (TASK_ID.test(id) ? undefined : 'expected a task id such as T12'), CONFIG_LIMITS.detachedAway.maxItems);
+  return read.issues.length > issues || firstId === undefined ? undefined : { from, firstId, away };
 }
 
 /**
@@ -558,6 +639,7 @@ export function parseConfig(raw: JsonRecord, above?: AccountBudget): ConfigParse
     leads,
     ownerGates,
     securityGates: readSecurityGates(read, raw, ownerGates),
+    hosts: readHosts(read, raw),
     ruleConflicts: read.list(
       raw,
       'ruleConflicts',
@@ -571,6 +653,7 @@ export function parseConfig(raw: JsonRecord, above?: AccountBudget): ConfigParse
       coldAfterMinutes: read.integer(messages, 'coldAfterMinutes', 'messages', DEFAULT_MESSAGES.coldAfterMinutes, CONFIG_LIMITS.coldAfterMinutes),
     },
     register: parseRegister(read, read.section(raw, 'register', '')),
+    levels: parseLevels(read, read.section(raw, 'levels', '')),
     skills: parseSkills(read, read.section(raw, 'skills', '')),
     contextFiles: parseContextFiles(read, read.section(raw, 'contextFiles', '')),
     lock: {
@@ -597,6 +680,22 @@ export function parseConfig(raw: JsonRecord, above?: AccountBudget): ConfigParse
         DEFAULT_PUSH_GUARD.reviewPaths,
         (value, itemPath) => parseReviewPath(read, value, itemPath),
         CONFIG_LIMITS.reviewPaths.maxItems,
+      ),
+      lowRiskPaths: read.stringList(
+        pushGuard,
+        'lowRiskPaths',
+        'pushGuard',
+        DEFAULT_PUSH_GUARD.lowRiskPaths,
+        shortLine(CONFIG_LIMITS.lowRiskPaths.maxLength),
+        CONFIG_LIMITS.lowRiskPaths.maxItems,
+      ),
+      sensitivePaths: read.stringList(
+        pushGuard,
+        'sensitivePaths',
+        'pushGuard',
+        DEFAULT_PUSH_GUARD.sensitivePaths,
+        shortLine(CONFIG_LIMITS.sensitivePaths.maxLength),
+        CONFIG_LIMITS.sensitivePaths.maxItems,
       ),
     },
     packageGuard: parsePackageGuard(read, read.section(raw, 'packageGuard', '')),
@@ -636,6 +735,7 @@ export function parseConfig(raw: JsonRecord, above?: AccountBudget): ConfigParse
     meeting: parseMeeting(read, read.section(raw, 'meeting', '')),
     turnLog: parseTurnLog(read, read.section(raw, 'turnLog', '')),
     ui: parseUi(read, read.section(raw, 'ui', '')),
+    owner: parseOwner(read, read.section(raw, 'owner', '')),
     meetingNotices: parseMeetingNotices(read, read.section(raw, 'meetingNotices', '')),
     readonlyShell: parseReadonlyShell(read, read.section(raw, 'readonlyShell', '')),
     permissions: parsePermissions(read, read.section(raw, 'permissions', '')),
@@ -643,13 +743,14 @@ export function parseConfig(raw: JsonRecord, above?: AccountBudget): ConfigParse
     hiring: parseHiring(read, read.section(raw, 'hiring', '')),
     burst: parseBurst(read, read.section(raw, 'burst', '')),
     rush: parseRush(read, read.section(raw, 'rush', '')),
+    replies: parseReplies(read, read.section(raw, 'replies', '')),
     open: parseOpen(read, read.section(raw, 'open', ''), sessions),
     statusLine: parseStatusLine(read, read.section(raw, 'statusLine', '')),
     focus: parseFocus(read, read.section(raw, 'focus', '')),
     launch,
     paths: parsePaths(read, read.section(raw, 'paths', '')),
   };
-  return { config, issues: read.issues };
+  return { config, issues: read.issues, warnings: read.warnings };
 }
 
 /**
@@ -777,16 +878,19 @@ function parseGithub(read: ConfigReader, raw: JsonRecord, sessions: readonly str
     repos.push(key);
   }
   const issueAtAdd = readIssueAtAdd(read, raw, repos);
+  const areaOwners = readGithubAreaOwners(read, read.section(raw, 'areaOwners', 'github'), sessions);
   return {
     repos,
     owners: readGithubOwners(read, read.section(raw, 'owners', 'github'), sessions),
-    areaOwners: readGithubAreaOwners(read, read.section(raw, 'areaOwners', 'github'), sessions),
+    areaOwners,
+    areaPaths: readGithubAreaPaths(read, read.section(raw, 'areaPaths', 'github'), areaOwners),
     sessions: readGithubSessions(read, read.section(raw, 'sessions', 'github'), repos, sessions),
     closedDays: read.integer(raw, 'closedDays', 'github', DEFAULT_GITHUB.closedDays, CONFIG_LIMITS.closedDays),
     probeSeconds: readProbeSeconds(read, raw),
     statusPush: read.boolean(raw, 'statusPush', 'github', DEFAULT_GITHUB.statusPush),
     fields: parseIssueFields(read, read.section(raw, 'fields', 'github')),
     acceptLabel: read.string(raw, 'acceptLabel', 'github', DEFAULT_GITHUB.acceptLabel, shortLine(GITHUB_LABEL_MAX_LENGTH)),
+    designAssignees: readDesignAssignees(read, raw),
     similarThreshold: read.number(raw, 'similarThreshold', 'github', DEFAULT_GITHUB.similarThreshold, CONFIG_LIMITS.similarThreshold),
     activity: read.boolean(raw, 'activity', 'github', DEFAULT_GITHUB.activity),
     followMax: read.integer(raw, 'followMax', 'github', DEFAULT_GITHUB.followMax, CONFIG_LIMITS.githubFollowMax),
@@ -998,7 +1102,14 @@ function parseConnectors(read: ConfigReader, raw: JsonRecord): Record<string, Js
   return connectors;
 }
 
-/** A role's commands: a non-empty list of names from the table, each once; undefined when any is wrong. */
+/** The shape of a command name in the table (`issue close`): a name of this shape the table lacks may be a newer one. */
+const COMMAND_NAME_SHAPE = /^[a-z][a-z-]*(?: [a-z][a-z-]*){1,3}$/;
+
+/**
+ * A role's commands: a non-empty list of names from the table, each once; undefined when any is wrong or none is
+ * known. A name of the table's shape that the table lacks is a warning, not an issue (#1478): a newer teamrig may
+ * have written it, and leaving it out of a list that only grants fails closed while writes keep running.
+ */
 function readServiceCommands(read: ConfigReader, entry: JsonRecord, path: string): ServiceCommand[] | undefined {
   const at = `${path}.commands`;
   const value = entry['commands'];
@@ -1007,9 +1118,12 @@ function readServiceCommands(read: ConfigReader, entry: JsonRecord, path: string
     return undefined;
   }
   const commands: ServiceCommand[] = [];
+  const issues = read.issues.length;
   value.forEach((item: unknown, index) => {
     const itemAt = `${at}[${index}]`;
-    if (typeof item !== 'string' || !isServiceCommand(item)) {
+    if (typeof item === 'string' && !isServiceCommand(item) && COMMAND_NAME_SHAPE.test(item)) {
+      read.warn(itemAt, `${describe(item)} is no command this teamrig knows: a newer teamrig wrote it or it is misspelt, so this tab does not grant it; reload, or fix the name`);
+    } else if (typeof item !== 'string' || !isServiceCommand(item)) {
       read.report(itemAt, `${describe(item)} is no command a service role may hold; one of: ${SERVICE_COMMANDS.join(', ')}`);
     } else if (commands.includes(item)) {
       read.report(itemAt, `${describe(item)} is listed twice`);
@@ -1017,7 +1131,7 @@ function readServiceCommands(read: ConfigReader, entry: JsonRecord, path: string
       commands.push(item);
     }
   });
-  return commands.length === value.length ? commands : undefined;
+  return read.issues.length === issues && commands.length > 0 ? commands : undefined;
 }
 
 /**
@@ -1053,13 +1167,28 @@ function readServiceHolders(read: ConfigReader, entry: JsonRecord, path: string,
   return holders.length === value.length ? holders : undefined;
 }
 
+/** `github.designAssignees` (T5461): GitHub logins kept in lowercase, as GitHub matches them; one listed twice is reported and kept once. */
+function readDesignAssignees(read: ConfigReader, raw: JsonRecord): string[] {
+  const logins: string[] = [];
+  for (const listed of read.stringList(raw, 'designAssignees', 'github', DEFAULT_GITHUB.designAssignees, isGithubLogin,CONFIG_LIMITS.githubDesignAssignees.maxItems)) {
+    const key = listed.toLowerCase();
+    if (logins.includes(key)) {
+      read.report('github.designAssignees', `${describe(listed)} is listed twice`);
+      continue;
+    }
+    logins.push(key);
+  }
+  return logins;
+}
+
 /** `github.owners`: a session for each GitHub login; a wrong login or a session not on the team is reported and left out. */
 function readGithubOwners(read: ConfigReader, raw: JsonRecord, sessions: readonly string[]): Record<string, string> {
   const owners: Record<string, string> = {};
   for (const login of Object.keys(raw)) {
     const path = `github.owners.${login}`;
-    if (!GITHUB_LOGIN.test(login)) {
-      read.report(path, 'expected a GitHub login: letters, digits or -, at most 39 characters');
+    const wrong = isGithubLogin(login);
+    if (wrong !== undefined) {
+      read.report(path, wrong);
       continue;
     }
     const session = read.optionalString(raw, login, 'github.owners', isSessionName);
@@ -1108,6 +1237,39 @@ function readGithubAreaOwners(read: ConfigReader, raw: JsonRecord, sessions: rea
     }
   }
   return owners;
+}
+
+/** A glob that names a path once its `<owner>/<name>:` prefix is taken off. */
+const isAreaGlob: Check<string> = (text) => (splitAreaGlob(text).glob.trim() === '' ? 'expected a path glob after the repository' : undefined);
+
+/**
+ * `github.areaPaths`: the paths each area label of `github.areaOwners` holds (T3187), the label in lowercase. A label
+ * areaOwners lacks, one listed twice or one listing no glob is reported and left out, so a path never goes to an area no
+ * session owns.
+ */
+function readGithubAreaPaths(read: ConfigReader, raw: JsonRecord, areaOwners: Readonly<Record<string, string>>): Record<string, readonly string[]> {
+  const { maxItems, maxLength } = CONFIG_LIMITS.areaPaths;
+  const areas = new Map<string, readonly string[]>();
+  for (const label of Object.keys(raw)) {
+    const path = `github.areaPaths.${label}`;
+    const key = label.toLowerCase();
+    if (!Object.hasOwn(areaOwners, key)) {
+      read.report(path, 'is no label of github.areaOwners: name the session that owns it there first');
+      continue;
+    }
+    if (areas.has(key)) {
+      read.report(path, 'is listed twice');
+      continue;
+    }
+    const globs = read.stringList(raw, label, 'github.areaPaths', [], shortLine(maxLength, isAreaGlob), maxItems);
+    const value = raw[label];
+    if (globs.length > 0) {
+      areas.set(key, globs);
+    } else if (Array.isArray(value) && value.length === 0) {
+      read.report(path, 'lists no path: name the globs of the paths the area holds, or leave the label out');
+    }
+  }
+  return Object.fromEntries(areas);
 }
 
 /** Config version 1's name for `register.priorities`; the v1-to-v2 migration renames it, so a current file never holds it. */
@@ -1194,6 +1356,7 @@ function parseBranches(read: ConfigReader, raw: JsonRecord): BranchesConfig {
     itemTypes,
     classes: parseBranchMap(read, read.section(raw, 'classes', path), `${path}.classes`, isWorkClassName, isBranchTypeText),
     slugMax: read.integer(raw, 'slugMax', path, DEFAULT_BRANCHES.slugMax, CONFIG_LIMITS.branchSlugMax),
+    enforce: read.boolean(raw, 'enforce', path, DEFAULT_BRANCHES.enforce),
   };
 }
 
@@ -1308,7 +1471,15 @@ function parseMerge(read: ConfigReader, raw: unknown, path: string): MergeConfig
   }
   const command = read.stringListItem(entry['command'], `${path}.command`, HOOK_ARGV_MAX_ITEMS);
   const remote = read.string(entry, 'remote', path, DEFAULT_MERGE_REMOTE, isRemoteName);
-  return command === undefined ? undefined : { command, remote };
+  const checks = read.string(entry, 'checks', path, DEFAULT_MERGE_CHECKS, oneOf(MERGE_CHECKS));
+  return command === undefined ? undefined : { command, remote, checks: isMergeChecks(checks) ? checks : DEFAULT_MERGE_CHECKS };
+}
+
+/** The values `merge.checks` takes. */
+const MERGE_CHECKS: readonly MergeChecks[] = ['full', 'changed'];
+
+function isMergeChecks(value: string): value is MergeChecks {
+  return MERGE_CHECKS.some((checks) => checks === value);
 }
 
 /** A git remote's name, as `git remote add` takes it; it never starts with `-`, so git cannot read it as an option. */
@@ -1405,6 +1576,16 @@ function parseBudget(read: ConfigReader, raw: JsonRecord, sessions: readonly str
   const account = stated ?? inherited?.account;
   const accountLead = read.optionalString(raw, 'accountLead', path, isSessionName) ?? inherited?.accountLead;
   const weeklyLimitW = read.optionalInteger(raw, 'weeklyLimitW', path, CONFIG_LIMITS.weeklyLimitW) ?? inherited?.weeklyLimitW;
+  const pinned = read.boolean(raw, 'pinRateToLimit', path, inherited?.pinRateToLimit ?? defaults.pinRateToLimit);
+  if (pinned && weeklyLimitW === undefined) {
+    read.report(`${path}.pinRateToLimit`, 'needs budget.weeklyLimitW, the rate it pins the week to');
+  }
+  const pinRateToLimit = pinned && weeklyLimitW !== undefined;
+  const part = read.number(raw, 'homePartPct', path, inherited?.homePartPct ?? defaults.homePartPct, CONFIG_LIMITS.budgetHomePartPct);
+  if (part < 100 && !pinRateToLimit) {
+    read.report(`${path}.homePartPct`, 'needs budget.pinRateToLimit, since the status line counts every home of the account');
+  }
+  const homePartPct = pinRateToLimit ? part : 100;
   const extraWPerUsd = read.optionalInteger(raw, 'extraWPerUsd', path, CONFIG_LIMITS.extraWPerUsd) ?? inherited?.extraWPerUsd;
   const reset = parseBudgetReset(read, raw) ?? inherited?.reset;
   const resets = raw['resets'] === undefined ? (inherited?.resets ?? defaults.resets) : parseResetStocks(read, raw, defaults.resets);
@@ -1422,6 +1603,8 @@ function parseBudget(read: ConfigReader, raw: JsonRecord, sessions: readonly str
     ...(account === undefined ? {} : { account }),
     ...(accountLead === undefined ? {} : { accountLead }),
     ...(weeklyLimitW === undefined ? {} : { weeklyLimitW }),
+    pinRateToLimit,
+    homePartPct,
     subagentWeight: read.number(raw, 'subagentWeight', path, inherited?.subagentWeight ?? defaults.subagentWeight, CONFIG_LIMITS.subagentWeight),
     modelWeights,
     ...(extraWPerUsd === undefined ? {} : { extraWPerUsd }),
@@ -1744,6 +1927,11 @@ function parseChanges(read: ConfigReader, raw: JsonRecord): ChangesConfig {
   return { sources: [...new Set(sources.filter(isChangeSourceId))] };
 }
 
+/** `levels`: a refused `names` is reported and reads as the default, so the output keeps its labels. */
+function parseLevels(read: ConfigReader, raw: JsonRecord): LevelsConfig {
+  return { names: readLevelNamesSetting(read, raw['names'], 'levels.names') ?? DEFAULT_LEVELS.names };
+}
+
 function parseExec(read: ConfigReader, raw: JsonRecord): ExecConfig {
   const path = 'exec';
   const webhookEnv = read.optionalString(raw, 'webhookEnv', path, ENV_VARIABLE);
@@ -1754,14 +1942,61 @@ function parseExec(read: ConfigReader, raw: JsonRecord): ExecConfig {
 }
 
 /**
- * `ui`: a bad path is dropped, so `teamrig ui` starts the released UI rather than a file nobody named; a bad mode
- * keeps the default, the UI in the terminal it is run in.
+ * Why `ui.path` is no longer read (T5129): `teamrig ui` starts only the released UI, held to its pin, so no config key
+ * makes it run a script of its own; the configuration page says the same.
  */
+export const UI_PATH_DROPPED = 'teamrig ui starts only the released UI; run a UI build of your own with npm run ui:dev in teamrig-pane';
+
+/** `ui`: a bad mode keeps the default, the UI in the terminal it is run in; `path`, which it replaced, is reported until deleted. */
 function parseUi(read: ConfigReader, raw: JsonRecord): UiConfig {
+  read.dropped(raw, 'path', 'ui', UI_PATH_DROPPED);
   const named = read.string(raw, 'mode', 'ui', DEFAULT_UI.mode, oneOf(UI_MODES));
-  const mode = isUiMode(named) ? named : DEFAULT_UI.mode;
-  const path = read.optionalString(raw, 'path', 'ui', isAbsoluteFile);
-  return path === undefined ? { mode } : { mode, path };
+  return { mode: isUiMode(named) ? named : DEFAULT_UI.mode };
+}
+
+/** A pin's key id: the name the adapter gives the key, one word, so a challenge names it plainly. */
+const KEY_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
+const keyIdCheck: Check<string> = (value) => (KEY_ID.test(value) ? undefined : 'expected letters, digits and . _ : - (at most 128)');
+
+/**
+ * `owner`: a bad adapter keeps none, so no act asks for a proof nobody can give; a bad pin is dropped, so no proof
+ * verifies by a key the owner did not enrol, and a key id pinned twice is an issue, since the verifier would pick one.
+ */
+function parseOwner(read: ConfigReader, raw: JsonRecord): OwnerConfig {
+  const path = 'owner.proof';
+  const proof = read.section(raw, 'proof', 'owner');
+  const defaults = DEFAULT_OWNER.proof;
+  const named = read.string(proof, 'adapter', path, defaults.adapter, oneOf(OWNER_PROOF_ADAPTERS));
+  const pins = read.list(proof, 'pins', path, defaults.pins, (value, itemPath) => parsePin(read, value, itemPath), CONFIG_LIMITS.ownerProofPins.maxItems);
+  const seen = new Set<string>();
+  for (const pin of pins) {
+    if (seen.has(pin.keyId)) read.report(`${path}.pins`, `pins the key id ${describe(pin.keyId)} twice`);
+    seen.add(pin.keyId);
+  }
+  return {
+    proof: {
+      adapter: isOwnerProofAdapterId(named) ? named : defaults.adapter,
+      ttlSeconds: read.integer(proof, 'ttlSeconds', path, defaults.ttlSeconds, CONFIG_LIMITS.ownerProofTtlSeconds),
+      pins,
+    },
+  };
+}
+
+function parsePin(read: ConfigReader, value: unknown, itemPath: string): PinnedKey | undefined {
+  const item = read.objectItem(value, itemPath);
+  if (item === undefined) return undefined;
+  // requiredString reads a missing or bad field as '', each with its issue.
+  const keyId = read.requiredString(item, 'keyId', itemPath, keyIdCheck);
+  const named = read.requiredString(item, 'algorithm', itemPath, oneOf(SIGNATURE_ALGORITHMS));
+  const publicKeyPem = read.requiredString(item, 'publicKeyPem', itemPath);
+  if (keyId === '' || publicKeyPem === '' || !isSignatureAlgorithm(named)) return undefined;
+  const problem = pinKeyProblem(publicKeyPem, named);
+  if (problem !== undefined) {
+    read.report(`${itemPath}.publicKeyPem`, problem);
+    return undefined;
+  }
+  return { keyId, algorithm: named, publicKeyPem };
 }
 
 function parseAlerts(read: ConfigReader, raw: JsonRecord): AlertsConfig {
@@ -1820,15 +2055,48 @@ function parseOtherAreas(read: ConfigReader, raw: JsonRecord, path: string): Oth
 }
 
 function parseOpen(read: ConfigReader, raw: JsonRecord, sessions: readonly string[]): OpenConfig {
-  const terminal = read.string(raw, 'terminal', 'open', DEFAULT_OPEN.terminal, (value) =>
-    isTerminalChoice(value) ? undefined : `expected one of ${TERMINALS.join(', ')}`,
-  );
+  const terminal = read.string(raw, 'terminal', 'open', DEFAULT_OPEN.terminal, isTerminalName);
   return {
     terminal: isTerminalChoice(terminal) ? terminal : DEFAULT_OPEN.terminal,
     teamWindow: read.boolean(raw, 'teamWindow', 'open', DEFAULT_OPEN.teamWindow),
     headroom: parseHeadroom(read, read.section(raw, 'headroom', 'open')),
     idle: parseIdle(read, read.section(raw, 'idle', 'open'), sessions),
+    restriction: parseRestriction(read, read.section(raw, 'restriction', 'open'), sessions),
   };
+}
+
+/** One restriction's sandbox, approval and network; a wrong one is reported and left out, so the host's own holds for it. */
+function readRestrictionParts(read: ConfigReader, raw: JsonRecord, path: string): LaunchRestriction {
+  const sandbox = read.optionalString(raw, 'sandbox', path, isSandboxName);
+  const approval = read.optionalString(raw, 'approval', path, isApprovalWord);
+  const network = read.optionalBoolean(raw, 'network', path);
+  return {
+    ...(isLaunchSandbox(sandbox) ? { sandbox } : {}),
+    ...(approval === undefined ? {} : { approval }),
+    ...(network === undefined ? {} : { network }),
+  };
+}
+
+/**
+ * `open.restriction`: the team's sandbox and approval, and each session's over them. An entry for an id that is not a
+ * session is reported and left out.
+ */
+function parseRestriction(read: ConfigReader, raw: JsonRecord, sessions: readonly string[]): RestrictionConfig {
+  const path = 'open.restriction';
+  const perSession: Record<string, LaunchRestriction> = {};
+  for (const [id, value] of Object.entries(read.section(raw, 'sessions', path))) {
+    const entryPath = `${path}.sessions.${id}`;
+    const entry = read.objectItem(value, entryPath);
+    if (entry === undefined) {
+      continue;
+    }
+    if (!sessions.includes(id)) {
+      read.report(entryPath, 'is not one of the sessions');
+      continue;
+    }
+    perSession[id] = readRestrictionParts(read, entry, entryPath);
+  }
+  return { ...readRestrictionParts(read, raw, path), sessions: perSession };
 }
 
 /**
@@ -1856,12 +2124,14 @@ function parseIdle(read: ConfigReader, raw: JsonRecord, sessions: readonly strin
 function parseHeadroom(read: ConfigReader, raw: JsonRecord): HeadroomConfig {
   const path = 'open.headroom';
   const floorMb = read.optionalInteger(raw, 'floorMb', path, CONFIG_LIMITS.headroomFloorMb);
+  const maxTabs = read.optionalInteger(raw, 'maxTabs', path, CONFIG_LIMITS.headroomMaxTabs);
   return {
     sessionMb: read.integer(raw, 'sessionMb', path, DEFAULT_HEADROOM.sessionMb, CONFIG_LIMITS.headroomSessionMb),
     commitMaxPct: read.integer(raw, 'commitMaxPct', path, DEFAULT_HEADROOM.commitMaxPct, CONFIG_LIMITS.headroomCommitMaxPct),
     closeIdleMinutes: read.integer(raw, 'closeIdleMinutes', path, DEFAULT_HEADROOM.closeIdleMinutes, CONFIG_LIMITS.headroomCloseIdleMinutes),
     ...(floorMb === undefined ? {} : { floorMb }),
     loadMinutes: read.integer(raw, 'loadMinutes', path, DEFAULT_HEADROOM.loadMinutes, CONFIG_LIMITS.headroomLoadMinutes),
+    ...(maxTabs === undefined ? {} : { maxTabs }),
   };
 }
 
@@ -2237,7 +2507,7 @@ const HOLD_AFTER_ACTIVITY_MINUTES = { min: 0, max: 60 } as const;
 const COUNTDOWN_SECONDS = { min: 0, max: 120 } as const;
 /** 0 turns the stop of Claude Code's compaction off. */
 const COMPACT_CEILING_TOKENS = { min: 0, max: 10_000_000 } as const;
-/** 0 turns the cap off; a megabyte is far past any context window. */
+/** 0 turns the cap (or the warning) off; a megabyte is far past any context window. */
 const HANDOVER_MAX_BYTES = { min: 0, max: 1_000_000 } as const;
 /** A program and its arguments. */
 const END_COMMAND_MAX_ITEMS = 16;
@@ -2269,6 +2539,7 @@ function parseRefresh(read: ConfigReader, raw: JsonRecord): RefreshConfig {
     countdownSeconds: read.integer(raw, 'countdownSeconds', path, defaults.countdownSeconds, COUNTDOWN_SECONDS),
     compactCeilingTokens: read.integer(raw, 'compactCeilingTokens', path, defaults.compactCeilingTokens, COMPACT_CEILING_TOKENS),
     handoverMaxBytes: read.integer(raw, 'handoverMaxBytes', path, defaults.handoverMaxBytes, HANDOVER_MAX_BYTES),
+    handoverWarnBytes: read.integer(raw, 'handoverWarnBytes', path, defaults.handoverWarnBytes, HANDOVER_MAX_BYTES),
     endCommand: read.stringList(raw, 'endCommand', path, defaults.endCommand, undefined, END_COMMAND_MAX_ITEMS),
     ...(handoverDir === undefined ? {} : { handoverDir }),
   };
@@ -2322,6 +2593,15 @@ function parseBurst(read: ConfigReader, raw: JsonRecord): BurstConfig {
 /** `rush`: when a rush pokes an idle tab. */
 function parseRush(read: ConfigReader, raw: JsonRecord): RushConfig {
   return { pokeAfterMinutes: read.integer(raw, 'pokeAfterMinutes', 'rush', DEFAULT_RUSH.pokeAfterMinutes, CONFIG_LIMITS.rushPokeAfterMinutes) };
+}
+
+/** `replies`: how many hours each kind of thread may wait for an answer of ours. */
+function parseReplies(read: ConfigReader, raw: JsonRecord): RepliesConfig {
+  const path = 'replies.targetHours';
+  const hours = read.section(raw, 'targetHours', 'replies');
+  const target = (kind: keyof RepliesConfig['targetHours']): number =>
+    read.integer(hours, kind, path, DEFAULT_REPLIES.targetHours[kind], CONFIG_LIMITS.repliesTargetHours);
+  return { targetHours: { security: target('security'), bug: target('bug'), pull: target('pull'), comment: target('comment'), feature: target('feature') } };
 }
 
 function parsePaths(read: ConfigReader, raw: JsonRecord): PathsConfig {
