@@ -100,6 +100,10 @@ export type SessionFacts = {
   /** On the team's config now; false for a retired session no longer on it. */
   readonly active: boolean
   readonly roles: readonly Role[]
+  /** The service roles it holds by name, in name order; none for a retired session. */
+  readonly serviceRoles: readonly string[]
+  /** It hears its team's GitHub news no task owner takes. */
+  readonly githubWatcher: boolean
   /** How many sessions it leads directly, as the lead or a sub-lead; 0 when it leads none. */
   readonly leads: number
   /** The leaders over it, nearest first, ending at the lead; none for the lead and a retired session. */
@@ -192,8 +196,8 @@ export type TreeInput = {
 
 /** A session's facts: the served row, and from its team's register its tasks and cards (null with no register read). */
 function factsOf(row: SessionRow, register: TeamRegister | null): SessionFacts {
-  const { team, id, name, active, roles, leads, ledBy, launch, hire, rehiredFrom, retire, unread } = row
-  const served = { team, id, name, active, roles, leads, ledBy, launch, hire, rehiredFrom, retire, unread }
+  const { team, id, name, active, roles, serviceRoles, githubWatcher, leads, ledBy, launch, hire, rehiredFrom, retire, unread } = row
+  const served = { team, id, name, active, roles, serviceRoles, githubWatcher, leads, ledBy, launch, hire, rehiredFrom, retire, unread }
   if (!active) return { ...served, now: [], tasks: null, decisions: NO_CARDS }
   return {
     ...served,

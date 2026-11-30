@@ -65,6 +65,13 @@ export type SessionRow = {
   readonly formerNames: readonly string[]
   /** The roles it holds that the pane knows. */
   readonly roles: readonly Role[]
+  /**
+   * The service roles it holds by name (`serviceRoles.<name>.holders`), in name order, as teamrig serves them since
+   * interface 1.14; none from an older teamrig.
+   */
+  readonly serviceRoles: readonly string[]
+  /** It hears its team's GitHub news no task owner takes, as teamrig resolves it since 1.14; false from an older one. */
+  readonly githubWatcher: boolean
   /** Its direct leader, by id; null for the team's lead and for a retired session. */
   readonly leader: string | null
   /** The leaders above it, nearest first, ending at the team's lead. */
@@ -166,6 +173,8 @@ function sessionOf(entry: Fields): Named<SessionRow> {
     name: entry.text('name'),
     formerNames: entry.texts('formerNames'),
     roles: entry.texts('roles').filter((role): role is Role => isOneOf(ROLES, role)),
+    serviceRoles: entry.textsOrNull('serviceRoles') ?? [],
+    githubWatcher: entry.flagOrNull('githubWatcher') ?? false,
     leader: entry.textOrNull('leader'),
     ledBy: entry.texts('ledBy'),
     leads: entry.number('leads'),
