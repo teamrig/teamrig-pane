@@ -13,13 +13,16 @@ import { NO_TEAM_FRONT } from '../ui/program'
 import { NO_TEAM_PROBLEM, TeamFront, uiArgs, uiCli, UI_CONVERSATION, withNode, withTeam, type UiArgs } from '../ui/team-front'
 import { HELD_DAYS } from '../hooks/done'
 import { fakeRead } from './fake-read'
-import { askedOf, finishedWithinOf } from './served-documents'
+import { DOCUMENTS_FOLDER, INDEX_FILE } from '../hooks/published-documents'
+import { askedOf, finishedWithinOf, task, tasksDocument } from './served-documents'
 import { HOUR, MemoryFiles, NOW, createLine, statusLine } from './fixtures'
 
 const HOME = '/Homes/tester'
 const TEAMS = `${HOME}/.teamrig/teams`
 const STATE = `${TEAMS}/web/state`
 const PATHS = registerPaths({ tasksDir: STATE, inboxDir: `${STATE}/inbox` })
+/** Where the team's one `teamrig events --publish` writes its documents (published-documents.ts). */
+const PUBLISHED = `${STATE}/${DOCUMENTS_FOLDER}`
 const CLI_SCRIPT = '/kit/teamrig/dist/cli/main.js'
 const NODE = '/opt/node/bin/node'
 
@@ -285,6 +288,23 @@ describe("the UI's team", () => {
     const { argvs } = await tickedRuns('1.6')
     expect(argvs.length).toBeGreaterThan(1)
     expect(argvs.some(argv => argv.includes('--finished-within'))).toBe(false)
+  })
+
+  test("takes the tasks a live publisher wrote from its file, with no run of teamrig read for them (T5837)", async () => {
+    const { team, store, runs, files, timers } = rig({ args: { team: null, session: 'api' } })
+    await team.start()
+    await drain()
+    const atStart = runs.length
+    // One `teamrig events --publish` of the team (a pane tab's) writes the documents and its live index beside them.
+    files.write(`${PUBLISHED}/tasks.json`, JSON.stringify(tasksDocument('published-1', [task('T1'), task('T2'), task('T3')])))
+    files.write(`${PUBLISHED}/${INDEX_FILE}`, JSON.stringify({ interface: '1.0', at: new Date(NOW).toISOString(), documents: [{ document: 'tasks', revision: 'published-1' }], inbox: [] }))
+    timers.find(timer => timer.ms === POLL_MS)?.fire()
+    for (const gap of timers.filter(timer => timer.ms === GAP_MS && !timer.isCancelled)) gap.fire()
+    const taskIds = async (): Promise<string[]> => (await store.read('snapshot')).tasks.map(row => row.id)
+    for (let round = 0; round < 40 && (await taskIds()).length < 3; round += 1) await drain()
+    team.stop()
+    expect(await taskIds()).toEqual(['T1', 'T2', 'T3'])
+    expect(runs.slice(atStart).some(ran => askedOf(ran.argv).documents.includes('tasks'))).toBe(false)
   })
 
   test("draws the session the environment's TEAMRIG_SESSION names when the command line names none", async () => {

@@ -1,7 +1,8 @@
 // The dedicated UI's team: the register the dock binds at a session's start (hooks/register.tsx `bind`), on ports a
 // process gives instead of the engine's `$`. It finds the team as the dock does (places.ts), reads the tasks, inbox,
 // sessions and settings through `teamrig read` (document-source.ts) at the refresher's tick (refresher.ts; the UI
-// follows no event stream yet), and writes each snapshot to the store, which draws it. teamrig starts the UI as `node <entry> --team <team> [--session <id>]` with its CLI's
+// follows no event stream yet, T5066), taking the documents a live `events --publish` of the team wrote from its
+// files in place of a run (published-documents.ts, T5837), and writes each snapshot to the store, which draws it. teamrig starts the UI as `node <entry> --team <team> [--session <id>]` with its CLI's
 // script and its Node.js in the environment (teamrig's src/ui/start.ts), so the UI calls back the teamrig that
 // started it. It is not a Claude Code conversation: the area it draws is the `--session` named, else the
 // environment's TEAMRIG_SESSION, else the session the person last typed in (last-typed.ts, T5101), else the one
@@ -16,6 +17,7 @@ import { LiveRegister, POLL_MS, type LivePorts, type Timer } from '../hooks/live
 import type { PaneStore } from '../hooks/pane-store'
 import { findPlaces, kitHomeOf, TEAMRIG_ENV, type Places, type PlacesEnv } from '../hooks/places'
 import type { ReadsFile } from '../hooks/presses'
+import { PublishedReader } from '../hooks/published-documents'
 import { RefFileReader } from '../hooks/ref-file'
 import { Refresher } from '../hooks/refresher'
 import { FollowedAsker, registerSubject, type HeldDocuments } from '../hooks/register-subject'
@@ -287,8 +289,10 @@ function sourceOf(
   const { team } = places
   const files = new TaskRegisterSource(deps.files, paths, places.settings, team, new TreeGoals(deps.files, paths.goals, team))
   // The UI draws finished tasks only within HELD_DAYS, so its runs ask teamrig for no older ones (T5838): a team's
-  // whole history was read, parsed and held on every read only to be left out.
-  const documents = new DocumentSource(files, fixedCli(cli), { run }, null, HELD_DAYS)
+  // whole history was read, parsed and held on every read only to be left out. While the team's one
+  // `events --publish` (a pane tab's) is live, the documents come from its files in place of a run each 60 s (T5837).
+  const published = new PublishedReader(deps.files, places.dirs.tasksDir)
+  const documents = new DocumentSource(files, fixedCli(cli), { run }, published, HELD_DAYS)
   return { source: documents, held: documents }
 }
 
