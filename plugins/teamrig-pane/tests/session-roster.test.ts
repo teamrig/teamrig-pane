@@ -15,6 +15,8 @@ function session(id: string, over: Partial<SessionRow> = {}): SessionRow {
     name: `web-${id}`,
     formerNames: [],
     roles: [],
+    serviceRoles: [],
+    githubWatcher: false,
     leader: 'lead',
     ledBy: ['lead'],
     leads: 0,

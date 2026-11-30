@@ -6,7 +6,7 @@ import { TimeZone } from '../hooks/core/read/index'
 import { LABEL_CELLS } from '../hooks/card'
 import { SEPARATOR, type Row, type Span } from '../hooks/rows'
 import { sessionKey, teamRows, type SessionFacts } from '../hooks/team'
-import { ROLE_COLORS, roleSpans, roleWords, sessionCard } from '../hooks/team-card'
+import { ROLE_COLORS, roleSpans, roleWords, SERVICE_ROLE_COLOR, sessionCard } from '../hooks/team-card'
 import { HOUR, JERUSALEM, NOW } from './fixtures'
 import { ACME, TOOLS, treeOf } from './team-fixtures'
 
@@ -123,6 +123,20 @@ describe('sessionCard', () => {
     const ops = sessionOf('acme', 'ops')
     expect(roleWords({ ...ops, roles: ['lead', 'deliveryOwner', 'securityReviewer'] })).toEqual(['lead', 'delivery owner', 'security reviewer'])
     expect(roleWords({ ...ops, leads: 1 })).toEqual(['sub-lead', 'security reviewer'])
+  })
+
+  test('the service roles a session holds read by their own names, then the GitHub watcher, after the roles its config gives, on its card and search words', () => {
+    const ops = sessionOf('acme', 'ops')
+    const github = { ...ops, roles: [], serviceRoles: ['github', 'release'], githubWatcher: true }
+    expect(roleSpans(github)).toEqual([
+      { text: 'github', color: SERVICE_ROLE_COLOR },
+      { text: 'release', color: SERVICE_ROLE_COLOR },
+      { text: 'GitHub watcher', color: SERVICE_ROLE_COLOR },
+    ])
+    expect(roleWords({ ...ops, leads: 1, serviceRoles: ['github'] })).toEqual(['sub-lead', 'security reviewer', 'github'])
+    expect(roleWords({ ...ops, roles: ['lead'], githubWatcher: true })).toEqual(['lead', 'GitHub watcher'])
+    expect(words(sessionCard(github, GUIDE, UTC))[1]).toBe(line('Role', 'github · release · GitHub watcher'))
+    expect(Object.values(ROLE_COLORS)).not.toContain(SERVICE_ROLE_COLOR)
   })
 
   test('each role in a colour of its own, on the Role row too; how many it leads and an area owner in plain text', () => {

@@ -127,6 +127,8 @@ describe('sessionsOf', () => {
             name: 'shop-api',
             formerNames: ['shop-backend'],
             roles: ['securityReviewer'],
+            serviceRoles: [],
+            githubWatcher: false,
             leader: 'lead',
             ledBy: ['lead'],
             leads: 0,
@@ -164,6 +166,8 @@ describe('sessionsOf', () => {
       name: 'shop-lead',
       formerNames: [],
       roles: ['lead', 'deliveryOwner'],
+      serviceRoles: [],
+      githubWatcher: false,
       leader: null,
       ledBy: [],
       leads: 1,
@@ -188,6 +192,8 @@ describe('sessionsOf', () => {
         name: 'shop-old',
         formerNames: ['shop-first'],
         roles: [],
+        serviceRoles: [],
+        githubWatcher: false,
         leader: null,
         ledBy: [],
         leads: 0,
@@ -200,6 +206,24 @@ describe('sessionsOf', () => {
         state: null,
       },
     ])
+  })
+
+  test('reads the service roles a session holds and the GitHub watcher, as interface 1.14 serves them; none and false from an older teamrig', () => {
+    const document = documentOf({
+      sessions: [session({ id: 'gh', roles: [], serviceRoles: ['github', 'release'], githubWatcher: true }), session({ id: 'web', serviceRoles: [], githubWatcher: false }), session({ id: 'old' })],
+    })
+    expect(rowsOf(document)?.map(row => [row.id, row.serviceRoles, row.githubWatcher])).toEqual([
+      ['gh', ['github', 'release'], true],
+      ['web', [], false],
+      ['old', [], false],
+    ])
+    expect(problemsOf(document)).toEqual([])
+  })
+
+  test('leaves out a session whose service roles or watcher flag it cannot read, naming the field', () => {
+    const document = documentOf({ sessions: [session({ id: 'a', serviceRoles: 'github' }), session({ id: 'b', githubWatcher: 'yes' }), session({ id: 'kept', serviceRoles: ['github'] })] })
+    expect(rowsOf(document)?.map(row => row.id)).toEqual(['kept'])
+    expect(problemsOf(document)).toEqual(['teamrig served 2 sessions the pane cannot read, shop/a (serviceRoles), shop/b (githubWatcher): update teamrig-pane'])
   })
 
   test('passes over a role and a state the pane does not know, keeping the session', () => {
