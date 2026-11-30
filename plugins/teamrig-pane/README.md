@@ -471,7 +471,8 @@ row. Under it come its lead, each leader over the sessions it leads (the config'
 `team.parent`). A session's row is a `●` and its current name in bold, its id staying on its card, then how
 many sessions it leads, when it leads any, dim (`acme-web (2)`), and its roles, each in a colour of its own so the
 eye finds a role without reading it: lead, sub-lead (a leader that is not the lead), delivery owner, security reviewer.
-Then come how many of its cards wait on the owner now (`? 2 decisions`) with a `[Meet]` press, and when the next card the
+After them come the service roles its team config gives it, by their own names (`github`), and `GitHub watcher` on the
+session that hears the team's GitHub news no task owner takes, all in one shared colour. Then come how many of its cards wait on the owner now (`? 2 decisions`) with a `[Meet]` press, and when the next card the
 owner put off comes back (`later Mon 11-02`, dim), then a `[Wake]` press on an active session's row. Its hire, review and retire days are on its card, keeping the row
 short. The row of the session whose pane it is starts with a green triangle pointing right, so you find yourself at a
 glance. A retired session's row is a dim `○`.
