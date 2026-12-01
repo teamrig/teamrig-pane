@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.89.0](https://github.com/teamrig/teamrig-pane/compare/teamrig-pane-v0.88.0...teamrig-pane-v0.89.0) (2026-12-01)
+
+
+### Features
+
+* **teams:** optional flag and text-list readers for fields an older teamrig lacks (T4063) ([2d1ad95](https://github.com/teamrig/teamrig-pane/commit/2d1ad9571d279dad18708a8469591a88e87373c8))
+* **teams:** the Teams tab draws each session's service roles and the GitHub watcher (T4063) ([3b6e811](https://github.com/teamrig/teamrig-pane/commit/3b6e8113fa103823d0600331888b2de15e67ee1a))
+
+
+### Bug Fixes
+
+* **ui:** the UI takes the team's published documents in place of a read each 60 s (T5837) ([2b2b8fd](https://github.com/teamrig/teamrig-pane/commit/2b2b8fd6fc733ba96f53a2507ced769d76e61059))
+
 ## [0.88.0](https://github.com/teamrig/teamrig-pane/compare/teamrig-pane-v0.87.0...teamrig-pane-v0.88.0) (2026-11-29)
 
 
