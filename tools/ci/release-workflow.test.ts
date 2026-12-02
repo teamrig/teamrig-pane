@@ -6,6 +6,10 @@ import { isRecord, recordField, stringField, type JsonRecord } from '../lib/guar
 const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const workflow = read('.github/workflows/release.yml');
 
+/** The bot the teamrig-release-pr App writes the release pull request as, and its GitHub user id (as in teamrig). */
+const RELEASE_AUTHOR = 'teamrig-release-pr[bot]';
+const RELEASE_AUTHOR_ID = 361892730;
+
 /** Each job's text, from its `  <id>:` line to the next job's. */
 const jobs: ReadonlyMap<string, string> = new Map(
   (workflow.split(/^jobs:\n/m)[1] ?? '')
@@ -97,29 +101,46 @@ describe('release.yml', () => {
     assert.doesNotMatch(text, /^ *(?:- )?run:.*--clobber/m);
   });
 
-  it('keeps the release pull request on main, with only the writes it needs', () => {
+  it('keeps the release pull request on main, in the release-pr environment, with a job token that only reads', () => {
     const text = job('release-please');
     assert.match(text, /^ {4}if: \$\{\{ !github\.event\.repository\.private && github\.ref == 'refs\/heads\/main' \}\}$/m);
-    assert.deepEqual(permissionsOf(text), ['actions: write', 'contents: write', 'pull-requests: write']);
+    assert.match(text, /^ {4}environment: release-pr$/m);
+    assert.deepEqual(permissionsOf(text), ['contents: read']);
     assert.match(text, /^ {10}config-file: release-please-config\.json\n {10}manifest-file: \.release-please-manifest\.json$/m);
+    assert.match(text, /^ {10}persist-credentials: false$/m);
+    assert.doesNotMatch(text, /github\.token|GITHUB_TOKEN|GH_TOKEN/);
   });
 
-  it('runs ci.yml on the release pull request, which the job token cannot start by opening it', () => {
-    assert.match(job('release-please'), /run: gh workflow run ci\.yml --repo "\$GITHUB_REPOSITORY" --ref "\$\(node -p 'JSON\.parse\(process\.env\.PR\)\.headBranchName'\)"\n/);
+  it("opens the release pull request with the release App's token, which the repo's own tool mints and revokes", () => {
+    // A pull request the job token opens starts no workflow, so its required check never reported (T5833).
+    const text = job('release-please');
+    assert.deepEqual(
+      [...text.matchAll(/^ *(?:- )?run: (.+)$/gm)].map((match) => match[1]),
+      ['node tools/release/app-token-cli.ts mint', 'node tools/release/app-token-cli.ts revoke'],
+    );
+    assert.match(text, /^ {6}- id: release\n {8}uses: googleapis\/release-please-action@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}token: \$\{\{ steps\.token\.outputs\.token \}\}$/m);
+    assert.ok(text.indexOf('app-token-cli.ts mint') < text.indexOf('release-please-action@'), 'the token is minted before release-please runs');
+    assert.match(text, /^ {6}- if: \$\{\{ always\(\) && steps\.token\.outputs\.token != '' \}\}\n {8}run: node tools\/release\/app-token-cli\.ts revoke\n {8}env:\n {10}TOKEN: \$\{\{ steps\.token\.outputs\.token \}\}$/m);
+    assert.doesNotMatch(workflow, /gh workflow run/);
   });
 
-  it('takes the release pull request in as a plain value, so a run that opens none still passes', () => {
-    // A step's env is read even when its `if` skips it, and fromJSON of an empty output fails the job (teamrig run 44371173015).
-    assert.match(job('release-please'), /^ {10}PR: \$\{\{ steps\.release\.outputs\.pr \}\}$/m);
-    assert.doesNotMatch(workflow, /fromJSON\(/);
+  it('hands the App key to the mint step alone', () => {
+    const text = job('release-please');
+    assert.match(
+      text,
+      /^ {6}- id: token\n {8}run: node tools\/release\/app-token-cli\.ts mint\n {8}env:\n {10}APP_ID: \$\{\{ vars\.RELEASE_PR_APP_ID \}\}\n {10}APP_KEY: \$\{\{ secrets\.RELEASE_PR_APP_KEY \}\}$/m,
+    );
+    assert.equal(text.match(/secrets\.RELEASE_PR_APP_KEY/g)?.length, 1);
+    assert.deepEqual([...text.matchAll(/uses: ([\w./-]+)@/g)].map((match) => match[1]), ['actions/checkout', 'actions/setup-node', 'googleapis/release-please-action']);
   });
 
   it('pins each action to a full commit sha', () => {
     for (const [, ref] of workflow.matchAll(/uses: [\w./-]+@(\S+)/g)) assert.match(ref ?? '', /^[0-9a-f]{40}$/);
   });
 
-  it('reads one secret, the release deploy key, only in the publish job', () => {
-    assert.deepEqual([...workflow.matchAll(/secrets\.(\w+)/g)].map((match) => match[1]), ['RELEASE_DEPLOY_KEY']);
+  it('reads two secrets: the release App key in the release pull request job, the deploy key in the publish job', () => {
+    assert.deepEqual([...workflow.matchAll(/secrets\.(\w+)/g)].map((match) => match[1]), ['RELEASE_PR_APP_KEY', 'RELEASE_DEPLOY_KEY']);
+    assert.match(job('release-please'), /secrets\.RELEASE_PR_APP_KEY/);
     assert.match(job('publish'), /^ {10}ssh-key: \$\{\{ secrets\.RELEASE_DEPLOY_KEY \}\}$/m);
   });
 
@@ -169,8 +190,8 @@ describe('release-please-config.json', () => {
     assert.equal(root['bump-patch-for-minor-pre-major'], undefined);
   });
 
-  it('signs off its commits as the Actions bot, which the DCO gate reads as their author', () => {
-    assert.equal(stringField(config, 'signoff'), 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>');
+  it('signs off its commits as the release App, whose token writes them, so the DCO gate reads it as their author', () => {
+    assert.equal(stringField(config, 'signoff'), `${RELEASE_AUTHOR} <${RELEASE_AUTHOR_ID}+${RELEASE_AUTHOR}@users.noreply.github.com>`);
   });
 
   it('starts from a commit of main, not from the whole history', () => {
