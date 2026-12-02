@@ -7,7 +7,8 @@
 // which waits are the owner's (its `register.ownerSource` and `register.requireDecisionCard`), how the team ranks its
 // tasks (its `focus`) and how many hours teamrig keeps its turn log, the Log view's window.
 import type { TeamSettings } from '../types'
-import { DEFAULT_FOCUS, DEFAULT_REGISTER, parseConfigText, TimeZone, type ConfigRead, type KitConfig } from './core/read/index'
+import { configReader } from './config-read'
+import { DEFAULT_FOCUS, DEFAULT_REGISTER, TimeZone, type ConfigRead, type KitConfig } from './core/read/index'
 import { slashed, type Files, type RegisterDirs } from './source'
 import type { TurnLogPlace } from './turn-log'
 
@@ -46,9 +47,18 @@ type Settings = Partial<Record<SettingKey, string>>
  * reference files), the kit home's teams folder that holds it and its peers (the Teams tab, team-source.ts), the files
  * that name its sessions, its config and its rename log, and its sessions' turn log (turn-log.ts): its folder and the
  * config's `turnLog.keepHours`, null with no config file, a team teamrig refuses and writes no turn log for; any file
- * may not be there.
+ * may not be there. `personHome` is the person's home folder (slashes forward; null when none is known), which every
+ * read of a team config takes for the `~/` paths it names (config-read.ts).
  */
-export type TeamFiles = { team: string; dir: string; teamsDir: string; config: string; renames: string; turnLog: TurnLogPlace | null }
+export type TeamFiles = {
+  team: string
+  dir: string
+  teamsDir: string
+  config: string
+  renames: string
+  turnLog: TurnLogPlace | null
+  personHome: string | null
+}
 
 /**
  * The folders of the register of the session's team, the team's files and its settings (teamSettings: the team
@@ -180,7 +190,8 @@ async function teamFolders(input: PlacesInput, team: string, kit: string): Promi
   const configPath = `${teamHome}/config.json`
   const config = await readIfThere(input.files, configPath)
   if (!config.ok) return config
-  const read = config.value === null ? null : parseConfigText(config.value)
+  const home = input.home === null ? null : slashed(input.home)
+  const read = config.value === null ? null : configReader(home)(config.value)
   if (read?.status === 'unreadable') return { ok: false, problem: `${configPath}: ${issueText(read.issue)}` }
   const state = teamStateDir(teamHome, read?.config ?? null)
   const turnLog = read === null ? null : { dir: `${state}/turn-log`, keepHours: read.config.turnLog.keepHours }
@@ -189,7 +200,7 @@ async function teamFolders(input: PlacesInput, team: string, kit: string): Promi
     value: {
       state,
       inbox: inTeamHome(teamHome, read?.config.paths.inbox) ?? `${state}/inbox`,
-      files: { team, dir: teamHome, teamsDir, config: configPath, renames: `${state}/renames.jsonl`, turnLog },
+      files: { team, dir: teamHome, teamsDir, config: configPath, renames: `${state}/renames.jsonl`, turnLog, personHome: home },
       settings: teamSettings(read?.config ?? null, input.machineZone),
     },
   }

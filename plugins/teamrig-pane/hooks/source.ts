@@ -10,7 +10,6 @@ import {
   inboxLines,
   layoutPaths,
   MissingSegmentError,
-  parseConfigText,
   readEvents,
   readMarks,
   readRegister,
@@ -28,6 +27,7 @@ import {
   type Rename,
   type SnapshotRead,
 } from './core/read/index'
+import { configReader } from './config-read'
 import { lineHash } from './line-hash'
 import { isHeldFinished } from './done'
 import { inboxItems } from './inbox'
@@ -188,7 +188,7 @@ class TeamNames {
 
   constructor(files: Files, team: TeamFiles) {
     this.team = team.team
-    this.config = new WatchedFile<ConfigRead | null>(files, team.config, text => parseConfigText(text), null)
+    this.config = new WatchedFile<ConfigRead | null>(files, team.config, configReader(team.personHome), null)
     this.renames = new WatchedFile<readonly Rename[]>(files, team.renames, text => readRenames(text).renames, [])
   }
 

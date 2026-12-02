@@ -10,7 +10,8 @@
 // unread count; the inbox is the day's lines and the unread ones, as the fold windows them; a team folder it cannot
 // read fails the run instead of being named; a revision is the hash of the document's own text, the plan's too, so
 // a plan the clock alone turned has a new revision here, where teamrig's covers the files only.
-import { indexMarks, inboxLines, parseConfigText, readHiringLog, readMarks, readRenames, Roster, unreadOf, type KitConfig } from '../hooks/core/read/index'
+import { configReader } from '../hooks/config-read'
+import { indexMarks, inboxLines, readHiringLog, readMarks, readRenames, Roster, unreadOf, type KitConfig } from '../hooks/core/read/index'
 import { lineHash } from '../hooks/line-hash'
 import { findPlaces, kitHomeOf, TEAMRIG_ENV, teamIds, teamStateDir, type PlacesInput, type TeamFiles } from '../hooks/places'
 import type { DocumentName, JsonRecord } from '../hooks/read-document'
@@ -38,7 +39,7 @@ type Team = { readonly files: TeamFiles; readonly dirs: RegisterDirs; readonly s
 /** The team's config and names, read from its folder; a team whose config cannot be read serves nothing. */
 async function teamOf(disk: FakeDisk, files: TeamFiles, dirs: RegisterDirs, settings: TeamSettings): Promise<Team> {
   if ((await disk.files.stamp(files.config)) === null) throw new Refusal(`team ${files.team} has no config`)
-  const read = parseConfigText(await disk.files.read(files.config))
+  const read = configReader(files.personHome)(await disk.files.read(files.config))
   if (read.status !== 'loaded') throw new Refusal(`team ${files.team}'s config cannot be read`)
   const renames = (await disk.files.stamp(files.renames)) === null ? [] : readRenames(await disk.files.read(files.renames)).renames
   return { files, dirs, settings, config: read.config, roster: new Roster(read.config, files.team, renames) }
@@ -114,7 +115,7 @@ async function machineTeams(disk: FakeDisk, own: Team): Promise<TeamSessions[]> 
   for (const id of teamIds(await disk.folders(teamsDir))) {
     const home = `${teamsDir}/${id}`
     const text = await textOf(disk.files, `${home}/config.json`)
-    const read = text === null ? null : parseConfigText(text)
+    const read = text === null ? null : configReader(own.files.personHome)(text)
     if (read?.status !== 'loaded') continue
     const state = teamStateDir(home, read.config)
     const renames = await textOf(disk.files, `${state}/renames.jsonl`)

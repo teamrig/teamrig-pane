@@ -20,6 +20,7 @@ const FOUND: FoundPlaces = {
     config: 'C:/Homes/a/.teamrig/teams/web/config.json',
     renames: 'C:/Homes/a/.teamrig/teams/web/state/renames.jsonl',
     turnLog: null,
+    personHome: 'C:/Homes/a',
   },
   settings: teamSettings(null, 'UTC'),
   goalsDoc: null,

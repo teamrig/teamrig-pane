@@ -85,7 +85,7 @@ async function failure(run: () => Promise<unknown>): Promise<string> {
 describe('TeamFolder', () => {
   test("reads the config, then the rename and hire logs in its state folder; again only the files whose stamp moved; a peer's read has no tasks or cards", async () => {
     const disk = teamsDisk()
-    const folder = new TeamFolder(disk, TEAMS, 'acme')
+    const folder = new TeamFolder(disk, TEAMS, 'acme', null)
     expect(await folder.read(OWN)).toEqual(ACME_READ)
     expect(disk.reads).toEqual([ACME_CONFIG_PATH, `${ACME_STATE}/renames.jsonl`, `${ACME_STATE}/hires.jsonl`])
 
@@ -101,7 +101,7 @@ describe('TeamFolder', () => {
 
   test("a config that names another state folder reads the logs from there, a relative one under the team's folder", async () => {
     const disk = teamsDisk()
-    const folder = new TeamFolder(disk, TEAMS, 'acme')
+    const folder = new TeamFolder(disk, TEAMS, 'acme', null)
     await folder.read(null)
     disk.write(ACME_CONFIG_PATH, JSON.stringify({ ...ACME_CONFIG, paths: { state: 'kept' } }))
     disk.write(`${ACME_HOME}/kept/hires.jsonl`, `${API_HIRE_LINE}\n`)
@@ -116,7 +116,7 @@ describe('TeamFolder', () => {
     const disk = teamsDisk()
     const week = `${ACME_STATE}/usage/team.week.json`
     disk.write(week, weekText(TEAM_WEEK_FORMAT))
-    const folder = new TeamFolder(disk, TEAMS, 'acme')
+    const folder = new TeamFolder(disk, TEAMS, 'acme', null)
     expect((await folder.read(null))?.week).toEqual(ACME_WEEK)
     expect(disk.reads).toContain(week)
 
@@ -139,7 +139,7 @@ describe('TeamFolder', () => {
     const week = `${ACME_STATE}/usage/team.week.json`
     const limits = [{ start: NOW - 2 * HOUR, end: NOW - HOUR }]
     disk.write(week, JSON.stringify({ v: 3, ...ACME_WEEK, limits }))
-    const folder = new TeamFolder(disk, TEAMS, 'acme')
+    const folder = new TeamFolder(disk, TEAMS, 'acme', null)
     expect((await folder.read(null))?.week).toEqual({ ...ACME_WEEK, limits })
 
     const { account, usedPct, plannedPct, accountUsedPct, resetsAt, at } = ACME_WEEK
@@ -152,7 +152,7 @@ describe('TeamFolder', () => {
 
   test('no config file, or one teamrig refuses, reads as no team; a read that fails throws, and the next one tries again', async () => {
     const disk = new MemoryFiles()
-    const folder = new TeamFolder(disk, TEAMS, 'acme')
+    const folder = new TeamFolder(disk, TEAMS, 'acme', null)
     expect(await folder.read(null)).toBeNull()
     expect(disk.reads).toEqual([])
 
@@ -167,7 +167,7 @@ describe('TeamFolder', () => {
 
   test('its last read that worked, for a failed read to fall back on: none before one, its own parts as given now, none once its config is refused', async () => {
     const disk = teamsDisk()
-    const folder = new TeamFolder(disk, TEAMS, 'acme')
+    const folder = new TeamFolder(disk, TEAMS, 'acme', null)
     expect(folder.lastRead(OWN)).toBeNull()
     await folder.read(OWN)
 

@@ -4,7 +4,8 @@
 // only when the kit home lists a folder of its id, so an id from a document is never made a path unchecked. Each file
 // is re-read only when its stamp moves (source.ts WatchedFile). A read that fails keeps the team's last week: the bar
 // stays as it was, and the team itself is teamrig's to name as failed.
-import { parseConfigText, parseTeamWeek, type TeamWeekSummary } from './core/read/index'
+import { configReader, type ConfigReader } from './config-read'
+import { parseTeamWeek, type TeamWeekSummary } from './core/read/index'
 import { teamIds, teamStateDir } from './places'
 import { WatchedFile, type Files } from './source'
 
@@ -18,13 +19,13 @@ class TeamWeekFile {
   /** The week last read; null for none, or a file teamrig cannot read. */
   private last: TeamWeekSummary | null = null
 
-  constructor(files: Files, home: string) {
+  constructor(files: Files, home: string, readConfig: ConfigReader) {
     this.files = files
     this.state = new WatchedFile<string | null>(
       files,
       `${home}/config.json`,
       text => {
-        const config = parseConfigText(text)
+        const config = readConfig(text)
         return config.status === 'loaded' ? teamStateDir(home, config.config) : null
       },
       null,
@@ -63,14 +64,19 @@ export class TeamWeeks {
   private readonly files: Files
   private readonly teamsDir: string
   private readonly folders: (dir: string) => Promise<readonly string[]>
+  private readonly readConfig: ConfigReader
   /** Each team read, by id; one whose folder is no longer listed is dropped, so a team made again is read anew. */
   private readonly teams = new Map<string, TeamWeekFile>()
 
-  /** `folders` names the folders right under a folder, and rejects when it cannot list one. */
-  constructor(files: Files, teamsDir: string, folders: (dir: string) => Promise<readonly string[]>) {
+  /**
+   * `folders` names the folders right under a folder, and rejects when it cannot list one; `personHome` is the
+   * person's home folder for the `~/` paths a config names, null when none is known.
+   */
+  constructor(files: Files, teamsDir: string, folders: (dir: string) => Promise<readonly string[]>, personHome: string | null) {
     this.files = files
     this.teamsDir = teamsDir
     this.folders = folders
+    this.readConfig = configReader(personHome)
   }
 
   /**
@@ -98,7 +104,7 @@ export class TeamWeeks {
   }
 
   private fileOf(id: string): TeamWeekFile {
-    const file = this.teams.get(id) ?? new TeamWeekFile(this.files, `${this.teamsDir}/${id}`)
+    const file = this.teams.get(id) ?? new TeamWeekFile(this.files, `${this.teamsDir}/${id}`, this.readConfig)
     this.teams.set(id, file)
     return file
   }

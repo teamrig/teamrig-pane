@@ -768,7 +768,7 @@ export const register: Register = on => {
         await update($, logPage, () => AT_LOG_LIST)
         await update($, previousConversation, () => NO_PREVIOUS)
       }
-      const teamWeeks = teamFiles === null ? null : new TeamWeeks(files, teamFiles.teamsDir, folders)
+      const teamWeeks = teamFiles === null ? null : new TeamWeeks(files, teamFiles.teamsDir, folders, teamFiles.personHome)
       const teamLive =
         teamFiles === null || teamWeeks === null
           ? null

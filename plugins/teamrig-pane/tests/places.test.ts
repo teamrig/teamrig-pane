@@ -3,7 +3,9 @@ import { findPlaces, foldersUp, kitHomeOf, teamIds, teamStateDir, type Places, t
 import { TEAM_SETTINGS } from './fixtures'
 import { configOf } from './team-fixtures'
 
-const KIT = 'C:/Homes/a/.teamrig'
+/** The person's home folder the places read (places below), slashes forward. */
+const HOME = 'C:/Homes/a'
+const KIT = `${HOME}/.teamrig`
 const SETTINGS = `${KIT}/pane.json`
 const POINTER = 'C:/w/app/.teamrig.json'
 const STATE = `${KIT}/teams/web/state`
@@ -15,7 +17,7 @@ const WEB_POINTER = { [POINTER]: JSON.stringify({ team: 'web' }) }
  * The files naming the web team's sessions: its config and, in its state folder, its rename log. With no config file
  * teamrig refuses the team and writes no turn log, so it has none.
  */
-const WEB_FILES: TeamFiles = { team: 'web', dir: `${KIT}/teams/web`, teamsDir: `${KIT}/teams`, config: CONFIG, renames: `${STATE}/renames.jsonl`, turnLog: null }
+const WEB_FILES: TeamFiles = { team: 'web', dir: `${KIT}/teams/web`, teamsDir: `${KIT}/teams`, config: CONFIG, renames: `${STATE}/renames.jsonl`, turnLog: null, personHome: HOME }
 /** The web team's files with a config file: its turn log, kept the config's turnLog.keepHours, teamrig's 24 by default. */
 const WEB_LOGGED: TeamFiles = { ...WEB_FILES, turnLog: { dir: `${STATE}/turn-log`, keepHours: 24 } }
 /** The web team's folders where teamrig keeps them with no config file. */
@@ -89,7 +91,7 @@ describe('places', () => {
     expect(found).toEqual({
       kind: 'found',
       dirs: { tasksDir: 'D:/kit/teams/web/state', inboxDir: 'D:/kit/teams/web/state/inbox' },
-      team: { team: 'web', dir: 'D:/kit/teams/web', teamsDir: 'D:/kit/teams', config: 'D:/kit/teams/web/config.json', renames: 'D:/kit/teams/web/state/renames.jsonl', turnLog: null },
+      team: { team: 'web', dir: 'D:/kit/teams/web', teamsDir: 'D:/kit/teams', config: 'D:/kit/teams/web/config.json', renames: 'D:/kit/teams/web/state/renames.jsonl', turnLog: null, personHome: HOME },
       settings: TEAM_SETTINGS,
       goalsDoc: 'docs/R.md',
     })
@@ -146,7 +148,7 @@ describe('places', () => {
     expect(found).toEqual({
       kind: 'found',
       dirs: { tasksDir: `${KIT}/teams/ops/state`, inboxDir: `${KIT}/teams/ops/state/inbox` },
-      team: { team: 'ops', dir: `${KIT}/teams/ops`, teamsDir: `${KIT}/teams`, config: `${KIT}/teams/ops/config.json`, renames: `${KIT}/teams/ops/state/renames.jsonl`, turnLog: null },
+      team: { team: 'ops', dir: `${KIT}/teams/ops`, teamsDir: `${KIT}/teams`, config: `${KIT}/teams/ops/config.json`, renames: `${KIT}/teams/ops/state/renames.jsonl`, turnLog: null, personHome: HOME },
       settings: TEAM_SETTINGS,
       goalsDoc: null,
     })
