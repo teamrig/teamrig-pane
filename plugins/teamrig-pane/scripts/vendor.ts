@@ -69,6 +69,7 @@ export const CORE_FILES: readonly string[] = [
   'permissions/allow-rules.ts',
   'permissions/service-commands.ts',
   'permissions/service-roles.ts',
+  'ports/host/permissions.ts',
   'push-guard/review-paths.ts',
   'readonly-shell/rules.ts',
   'register/approval.ts',
