@@ -1,8 +1,10 @@
 // The dedicated UI's team: the register the dock binds at a session's start (hooks/register.tsx `bind`), on ports a
 // process gives instead of the engine's `$`. It finds the team as the dock does (places.ts), reads the tasks, inbox,
-// sessions and settings through `teamrig read` (document-source.ts) at the refresher's tick (refresher.ts; the UI
-// follows no event stream yet, T5066), taking the documents a live `events --publish` of the team wrote from its
-// files in place of a run (published-documents.ts, T5837), and writes each snapshot to the store, which draws it. teamrig starts the UI as `node <entry> --team <team> [--session <id>]` with its CLI's
+// sessions and settings through `teamrig read` (document-source.ts) when teamrig's event stream marks a document it
+// draws, else at the refresher's tick (refresher.ts). It follows the stream as the dock does (hooks/spawn-feed.ts,
+// T5066): one `events --publish` serves the team, so a UI that finds a pane tab's publisher live starts none and
+// takes the documents it wrote from its files in place of a run (published-documents.ts, T5837), and writes each
+// snapshot to the store, which draws it. teamrig starts the UI as `node <entry> --team <team> [--session <id>]` with its CLI's
 // script and its Node.js in the environment (teamrig's src/ui/start.ts), so the UI calls back the teamrig that
 // started it. It is not a Claude Code conversation: the area it draws is the `--session` named, else the
 // environment's TEAMRIG_SESSION, else the session the person last typed in (last-typed.ts, T5101), else the one
@@ -22,13 +24,15 @@ import { RefFileReader } from '../hooks/ref-file'
 import { Refresher } from '../hooks/refresher'
 import { FollowedAsker, registerSubject, type HeldDocuments } from '../hooks/register-subject'
 import { registerPaths, TaskRegisterSource, type Files } from '../hooks/source'
+import { spawnFeed } from '../hooks/spawn-feed'
+import type { SpawnStream } from '../hooks/spawn-stream'
 import { findTeamrigCli, fixedCli, UI_LOOKUPS, type CliFiles, type CliRun, type TeamrigCli } from '../hooks/teamrig-cli'
 import type { TaskDetail, TaskRow } from '../types'
 import { withActs } from './acts-front'
 import type { Focus, Front } from './app'
 import { readLastTyped, type LastTyped } from './last-typed'
 import { NO_TEAM_FRONT } from './program'
-import type { RunInit } from './processes'
+import type { RunInit, SpawnInit } from './processes'
 
 /** The variables teamrig sets when it starts the UI (teamrig's src/ui/start.ts UI_ENV): its CLI's script, its Node.js. */
 export const UI_ENV = { cli: 'TEAMRIG_CLI', node: 'TEAMRIG_NODE' } as const
@@ -74,6 +78,8 @@ export type TeamFrontDeps = {
   readonly cliFiles: CliFiles
   /** Runs `argv`; rejects when it cannot start or outlasts its time (processes.ts). */
   readonly run: (argv: readonly string[], init: RunInit) => Promise<CliRun>
+  /** Follows `argv`: what it writes, then how it ended; the first pull rejects when it cannot start (processes.ts). */
+  readonly spawn: (argv: readonly string[], init: SpawnInit) => SpawnStream
   readonly store: PaneStore
   /** The time now, epoch ms. */
   readonly now: () => number
@@ -228,15 +234,16 @@ export class TeamFront {
     if (this.#isStopped) return
     const main = cli.kind === 'found' ? cli.main : null
     const teamId = places.kind === 'found' ? places.team.team : null
-    const run = (argv: readonly string[], timeoutMs: number): Promise<CliRun> =>
-      deps.run(withNode(withTeam(argv, main, teamId), deps.env(UI_ENV.node)), { cwd: deps.cwd, timeoutMs, ...(teamId === null ? {} : { env: { [TEAMRIG_ENV.team]: teamId } }) })
+    const teamEnv = teamId === null ? {} : { env: { [TEAMRIG_ENV.team]: teamId } }
+    const cliArgvOf = (argv: readonly string[]): readonly string[] => withNode(withTeam(argv, main, teamId), deps.env(UI_ENV.node))
+    const run = (argv: readonly string[], timeoutMs: number): Promise<CliRun> => deps.run(cliArgvOf(argv), { cwd: deps.cwd, timeoutMs, ...teamEnv })
     const typed = record !== null && record.team === teamId ? record.session : null
     const session = deps.args.session ?? deps.env(SESSION_ENV) ?? typed
     this.#teamId = teamId
     this.#pinned = session
     // The pin is the session asked for or followed to, kept for this run alone: the UI has no `/teamrig-pane <area>`.
     let pinned: string | null = session
-    const { source, held } = sourceOf(places, cli, run, deps)
+    const { source, held, published } = sourceOf(places, cli, run, deps)
     const live = new LiveRegister({
       source,
       sessionId: () => Promise.resolve(UI_CONVERSATION),
@@ -256,9 +263,19 @@ export class TeamFront {
     await live.refresh()
     if (this.#isStopped) return
     // The first read is awaited, so the program draws the team at once; the refresher's own first read then finds
-    // nothing moved. Its tick reads the register while no stream tells it when.
+    // nothing moved. The register reads again when teamrig's event stream marks a document it draws, else at the
+    // refresher's tick. The follower runs the CLI the reads do, as the team they read, in the UI's folder.
     const asker = new FollowedAsker(held)
-    const refresher = new Refresher({ feed: NO_FEED, every: deps.every }, [registerSubject({ refresh: () => live.refresh(), documents: held, asker, refollow: () => refresher.refollow() })])
+    const feed =
+      published === null || main === null
+        ? NO_FEED
+        : spawnFeed({
+            spawn: request => deps.spawn(cliArgvOf(request.argv), { cwd: deps.cwd, ...teamEnv }),
+            cli: () => Promise.resolve(cli),
+            asker: () => asker.take(),
+            isPublished: async () => (await published.look(deps.now())) !== null,
+          })
+    const refresher = new Refresher({ feed, every: deps.every }, [registerSubject({ refresh: stream => live.refresh(stream), documents: held, asker, refollow: () => refresher.refollow() })])
     this.#refresher = refresher
     live.startTick(deps.every)
     refresher.start()
@@ -274,16 +291,17 @@ const NOTHING_HELD: HeldDocuments = { heldRevision: () => null, asker: null }
 
 /**
  * What answers the snapshot for `places`: `teamrig read` over the register's files, or the problem in its place;
- * with what that reader holds, for the refresher to weigh.
+ * with what that reader holds, for the refresher to weigh, and the reader of the team's published documents, null
+ * when there is no team to follow.
  */
 function sourceOf(
   places: Places,
   cli: TeamrigCli,
   run: (argv: readonly string[], timeoutMs: number) => Promise<CliRun>,
   deps: TeamFrontDeps,
-): { readonly source: LivePorts['source']; readonly held: HeldDocuments } {
-  if (places.kind === 'unset') return { source: { missing: NO_TEAM_PROBLEM }, held: NOTHING_HELD }
-  if (places.kind === 'problem') return { source: { missing: places.problem }, held: NOTHING_HELD }
+): { readonly source: LivePorts['source']; readonly held: HeldDocuments; readonly published: PublishedReader | null } {
+  if (places.kind === 'unset') return { source: { missing: NO_TEAM_PROBLEM }, held: NOTHING_HELD, published: null }
+  if (places.kind === 'problem') return { source: { missing: places.problem }, held: NOTHING_HELD, published: null }
   const paths = registerPaths(places.dirs)
   const { team } = places
   const files = new TaskRegisterSource(deps.files, paths, places.settings, team)
@@ -292,7 +310,7 @@ function sourceOf(
   // `events --publish` (a pane tab's) is live, the documents come from its files in place of a run each 60 s (T5837).
   const published = new PublishedReader(deps.files, places.dirs.tasksDir)
   const documents = new DocumentSource(files, fixedCli(cli), { run }, published, HELD_DAYS)
-  return { source: documents, held: documents }
+  return { source: documents, held: documents, published }
 }
 
 /** The front's readers of a card's refs and goals and of a reference file, over the team's folders. */
