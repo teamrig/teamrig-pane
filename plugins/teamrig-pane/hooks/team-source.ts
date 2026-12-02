@@ -8,8 +8,8 @@
 // TeamFolder, one team's config, logs and week file read from its folder, is what the Stats tab still folds
 // (stats-source.ts).
 import type { SessionOwnerCards, TaskCounts, TaskRow, TeamView } from '../types'
+import { configReader } from './config-read'
 import {
-  parseConfigText,
   parseTeamWeek,
   readHiringLog,
   readRenames,
@@ -58,11 +58,12 @@ export class TeamFolder {
   /** Its last read that worked: null before one, and once that read found no config teamrig takes. */
   private last: TeamRead | null = null
 
-  constructor(files: Files, teamsDir: string, team: string) {
+  /** `personHome` is the person's home folder for the `~/` paths the config names; null when none is known. */
+  constructor(files: Files, teamsDir: string, team: string, personHome: string | null) {
     this.team = team
     this.files = files
     this.home = `${teamsDir}/${team}`
-    this.config = new WatchedFile<ConfigRead | null>(files, `${this.home}/config.json`, text => parseConfigText(text), null)
+    this.config = new WatchedFile<ConfigRead | null>(files, `${this.home}/config.json`, configReader(personHome), null)
   }
 
   /**

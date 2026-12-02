@@ -57,7 +57,7 @@ describe('TeamWeeks', () => {
   test("reads each asked team's week through its config's state folder, by team id, and again only the files whose stamp moved", async () => {
     const disk = teamsDisk()
     const folders = new Folders(['acme', 'tools'])
-    const weeks = new TeamWeeks(disk, TEAMS, folders.list)
+    const weeks = new TeamWeeks(disk, TEAMS, folders.list, null)
 
     expect([...(await weeks.read(['acme', 'tools']))]).toEqual([
       ['acme', ACME_WEEK],
@@ -81,7 +81,7 @@ describe('TeamWeeks', () => {
   test('a team not asked for is not read, and one with no week file has no week', async () => {
     const disk = teamsDisk()
     disk.remove(TOOLS_WEEK_PATH)
-    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme', 'tools']).list)
+    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme', 'tools']).list, null)
 
     expect([...(await weeks.read(['tools']))]).toEqual([])
     expect(disk.reads.filter(path => path.startsWith(ACME_HOME))).toEqual([])
@@ -93,7 +93,7 @@ describe('TeamWeeks', () => {
     disk.write(`${TEAMS}/ghost/state/usage/team.week.json`, weekText(TOOLS_WEEK))
     // A name the kit home does list, which is no team id: the folder above the teams.
     const folders = new Folders(['acme', '..'])
-    const weeks = new TeamWeeks(disk, TEAMS, folders.list)
+    const weeks = new TeamWeeks(disk, TEAMS, folders.list, null)
 
     expect([...(await weeks.read(['acme', 'ghost', '..', '../teams/tools']))]).toEqual([['acme', ACME_WEEK]])
     expect(disk.reads).toEqual([ACME_CONFIG_PATH, ACME_WEEK_PATH])
@@ -101,7 +101,7 @@ describe('TeamWeeks', () => {
 
   test("a config that moves the state folder moves the week file read, a relative one under the team's folder", async () => {
     const disk = teamsDisk()
-    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme']).list)
+    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme']).list, null)
     await weeks.read(['acme'])
 
     const kept = `${ACME_HOME}/kept/usage/team.week.json`
@@ -115,7 +115,7 @@ describe('TeamWeeks', () => {
 
   test('a damaged week file, or one in a format the pane cannot read, has no week', async () => {
     const disk = teamsDisk()
-    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme']).list)
+    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme']).list, null)
 
     disk.write(ACME_WEEK_PATH, '{ not json')
     expect([...(await weeks.read(['acme']))]).toEqual([])
@@ -127,7 +127,7 @@ describe('TeamWeeks', () => {
 
   test('a read that fails keeps the week last read, and the next read tries the file again', async () => {
     const disk = teamsDisk()
-    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme']).list)
+    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme']).list, null)
     await weeks.read(['acme'])
 
     disk.write(ACME_WEEK_PATH, weekText(ACME_LATER))
@@ -141,7 +141,7 @@ describe('TeamWeeks', () => {
 
   test('a first read that fails has no week', async () => {
     const disk = teamsDisk()
-    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme']).list)
+    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme']).list, null)
 
     disk.failNextRead = BUSY
     expect([...(await weeks.read(['acme']))]).toEqual([])
@@ -151,7 +151,7 @@ describe('TeamWeeks', () => {
   test('when the folders cannot be listed, serves the weeks last read and reads no file; none before a first listing', async () => {
     const disk = teamsDisk()
     const folders = new Folders(['acme', 'tools'])
-    const weeks = new TeamWeeks(disk, TEAMS, folders.list)
+    const weeks = new TeamWeeks(disk, TEAMS, folders.list, null)
 
     folders.failure = BUSY
     expect([...(await weeks.read(['acme', 'tools']))]).toEqual([])
@@ -176,7 +176,7 @@ describe('TeamWeeks', () => {
   test('a team whose folder is no longer listed is dropped, and read anew once it is listed again', async () => {
     const disk = teamsDisk()
     const folders = new Folders(['acme', 'tools'])
-    const weeks = new TeamWeeks(disk, TEAMS, folders.list)
+    const weeks = new TeamWeeks(disk, TEAMS, folders.list, null)
     await weeks.read(['acme', 'tools'])
 
     folders.names = ['acme']
@@ -197,7 +197,7 @@ describe('TeamWeeks', () => {
   test('no config, or one teamrig refuses, gives no week, and drops the one read before', async () => {
     const disk = teamsDisk()
     disk.remove(TOOLS_CONFIG_PATH)
-    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme', 'tools']).list)
+    const weeks = new TeamWeeks(disk, TEAMS, new Folders(['acme', 'tools']).list, null)
     expect([...(await weeks.read(['acme', 'tools']))]).toEqual([['acme', ACME_WEEK]])
     expect(disk.reads.includes(TOOLS_WEEK_PATH)).toBe(false)
 

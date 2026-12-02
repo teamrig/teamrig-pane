@@ -1,7 +1,8 @@
 // Teams as teamrig's readers hand them to the Teams tab's model (hooks/team.ts): a root team with a sub-lead, hires,
 // retires and renames, its child team, and another root team; none with a week file, which weekFile makes.
 import type { TaskCounts, TaskRow } from '../types'
-import { parseConfigText, readRegister, type HireRecord, type KitConfig, type Rename, type RetireRecord, type TeamWeekSummary } from '../hooks/core/read/index'
+import { configReader } from '../hooks/config-read'
+import { readRegister, type HireRecord, type KitConfig, type Rename, type RetireRecord, type TeamWeekSummary } from '../hooks/core/read/index'
 import { rowOf } from '../hooks/log'
 import { taskCountsOf } from '../hooks/task-counts'
 import { parseDocument } from '../hooks/read-document'
@@ -13,7 +14,7 @@ import { servedSessions } from './served-sessions'
 
 /** The config teamrig's parser reads from `json`, failing the test on any issue it finds. */
 export function configOf(json: object): KitConfig {
-  const read = parseConfigText(JSON.stringify(json))
+  const read = configReader(null)(JSON.stringify(json))
   if (read.status !== 'loaded' || read.issues.length > 0) throw new Error(`teamrig refuses the config: ${JSON.stringify(read)}`)
   return read.config
 }
