@@ -15,17 +15,7 @@ import { shownText } from './shown-text'
 import { cliArgv, linesOf, type TeamrigCli } from './teamrig-cli'
 import { frameReader, type ChangeFeed, type FeedEnd, type FeedHandle, type FeedListener } from './change-feed'
 import { messageOf } from './errors'
-
-export type SpawnChunk = { readonly stream: 'stdout' | 'stderr'; readonly text: string }
-export type SpawnEnd = { readonly code: number | null; readonly signal: string | null }
-/**
- * A child's output as `$.process.spawn` streams it: the pieces, then how it ended. Only the two calls the feed makes:
- * the engine's async generator is one, and a test's fake needs no generator to patch.
- */
-export type SpawnStream = {
-  next: () => Promise<IteratorResult<SpawnChunk, SpawnEnd>>
-  return: (value: SpawnEnd) => Promise<IteratorResult<SpawnChunk, SpawnEnd>>
-}
+import type { SpawnEnd, SpawnStream } from './spawn-stream'
 
 export type SpawnFeedPorts = {
   /** Starts `argv` with no shell, as `$.process.spawn`; the first pull rejects when it cannot start. */
