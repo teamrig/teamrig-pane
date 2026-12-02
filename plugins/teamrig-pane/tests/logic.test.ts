@@ -68,11 +68,11 @@ describe('log', () => {
     expect([register.read.unreadable, register.read.newer, register.state.orphans]).toEqual([0, 0, 1])
   })
 
-  test('counts the inbox marks teamrig skips apart from the events: one naming no Claude session, one from a newer teamrig', async () => {
+  test('counts the inbox marks teamrig skips apart from the events: one naming no host session id, one from a newer teamrig', async () => {
     const marks = readMarks(
       [
         markLine('po', 1, S1, NOW, 'a'),
-        markLine('po', 1, 'not-a-session', NOW),
+        markLine('po', 1, 'not a session', NOW),
         JSON.stringify({ v: 3, area: 'po', line: 1, at: iso(NOW), hostSession: S1, lastLineHash: null }),
       ].join('\n'),
     )
