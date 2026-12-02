@@ -105,24 +105,24 @@ describe('a rotated register', () => {
     expect(snap?.taskCounts).toEqual({ bySession: { po: { done: 1, verifying: 0, total: 2 } }, archived: true })
   })
 
-  test('a snapshot it cannot use is counted as teamrig counts it, and the segments are folded instead, each read once', async () => {
+  test('a snapshot it cannot use is named apart as teamrig names it (T5787), and the segments are folded instead, each read once', async () => {
     const files = rotated(DAMAGED)
     const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null)
     const snap = await poll(source)
     const register = await teamrigRead(rotated(DAMAGED))
     expect(snap?.tasks.map(task => task.id)).toEqual(['T2', 'T3'])
-    expect([register.read.unreadable, register.state.tasks.size]).toEqual([1, 3])
-    expect(snap?.problem).toBe('events.jsonl: 1 unreadable line(s), 0 line(s) from a newer teamrig, 0 event(s) naming no task')
+    expect([register.read.unreadable, register.state.tasks.size]).toEqual([0, 3])
+    expect(snap?.problem).toBe(`snapshot.jsonl: not used (damaged or from an older teamrig), so the whole history was read`)
     files.write(PATHS.events, toJsonlLine(markerRecord(1, iso(NOW - 10 * DAY))) + lines(T3_CREATE, T3_DONE, T2_STARTED))
     expect((await poll(source))?.tasks.find(task => task.id === 'T2')?.status).toBe('in-progress')
     expect(files.reads.filter(path => path === SEGMENT).length).toBe(1)
   })
 
-  test('a snapshot from a newer teamrig is counted as a newer line, and the history read instead', async () => {
+  test('a snapshot from a newer teamrig is named apart, never a newer line of the log, and the history read instead', async () => {
     const files = rotated(`${JSON.stringify({ v: 9, type: 'snapshot' })}\n`)
     const snap = await poll(new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null))
     expect(snap?.tasks.map(task => task.id)).toEqual(['T2', 'T3'])
-    expect(snap?.problem).toBe('events.jsonl: 0 unreadable line(s), 1 line(s) from a newer teamrig, 0 event(s) naming no task')
+    expect(snap?.problem).toBe(`snapshot.jsonl: not used (from a newer teamrig; update teamrig), so the whole history was read`)
   })
 
   test('a register a writer laid out at layout 4 folds as one at layout 3: the snapshot and the tail, no problem and no segment read (T1034)', async () => {
