@@ -192,18 +192,8 @@ export type Snapshot = {
    * page's Owner asked group reads (core register/done-groups.ts).
    */
   ownerSource: string
-  /** How the team ranks its tasks: the team config's `focus`, which plan order and a row's class and score read (hooks/ranking.ts). */
+  /** How the team ranks its tasks: the team config's `focus`, as teamrig serves it in the config document. */
   focus: RankFocus
-  /**
-   * The goals of the team and the teams above it, as the last poll found them (hooks/tree-goals.ts): what a Roadmap
-   * task's score and the goal named beside it read. Moves when a rank or a parent does.
-   */
-  goals: GoalRanks
-  /**
-   * What the snapshot's tasks have cost, as the team's tasks' week file last read (hooks/source.ts): what a task's size
-   * and so its score read, as `teamrig list` sizes them. Moves when the file does.
-   */
-  spend: TaskSpend
   /**
    * Each session's cards on the owner, keyed by its id, as teamrig's plan document last served them
    * (hooks/document-source.ts titledCards): the plan is read again by its `validUntil`, so a card put off comes back
@@ -233,26 +223,6 @@ export type Snapshot = {
  * person's steps, which only teamrig's plan and steps documents serve (hooks/document-source.ts adds them).
  */
 export type FoldSnapshot = Omit<Snapshot, 'ownerCards' | 'steps'>
-
-/**
- * Each goal's parent, rank and open slice by its tag, what a ranking reads of a goal (core register/ranking.ts `goals`,
- * focus.ts SlicedGoal): the slice says whether a task's prep marker stands near. Plain data, not a Map, as a snapshot
- * crosses `$.state`.
- */
-export type GoalRanks = Readonly<Record<string, { readonly parent: string | null; readonly rank: number | null; readonly slice: number | null }>>
-
-/** The median spend of the tasks of one class and type done lately, in percent of the week: what an unsized one of them is sized by. */
-export type LikeMedianRow = { readonly workClass: string; readonly type: TaskRow['type']; readonly pct: number }
-
-/**
- * What tasks have cost, as teamrig's `usage/tasks.week.json` holds it (core register/ranking.ts StoredSpend): each
- * task's spend past its size base in percent of the week by id (none: nothing spent), and the like tasks' medians.
- * This contract cannot import, so it spells them out, and hooks/log.ts holds the two equal.
- */
-export type TaskSpend = {
-  readonly spentPct: Readonly<Record<string, number>>
-  readonly likeMedians: readonly LikeMedianRow[]
-}
 
 /**
  * The `focus` keys a ranking reads, as teamrig's config sets them (core register/ranking.ts RankingFocus). This contract

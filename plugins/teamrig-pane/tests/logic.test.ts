@@ -5,25 +5,27 @@ import { COMMAND, inlineReason, parsePaneArgs, TIE_HINT, USAGE } from '../hooks/
 import type { SnapshotSource } from '../hooks/document-source'
 import { LiveRegister, pinKey, TICK_MS, type LivePorts, type Timer } from '../hooks/live'
 import { EVENT_VERSION, indexMarks, readMarks, readRegister, TASK_STATUSES } from '../hooks/core/read/index'
-import { ANSWER_CONTRACT_MATCHES, DECISION_CONTRACT_MATCHES, FOCUS_CONTRACT_MATCHES, ITEM_TYPE_CONTRACT_MATCHES, rowOf, SPEND_CONTRACT_MATCHES, STATUS_CONTRACT_MATCHES } from '../hooks/log'
+import { ANSWER_CONTRACT_MATCHES, DECISION_CONTRACT_MATCHES, FOCUS_CONTRACT_MATCHES, ITEM_TYPE_CONTRACT_MATCHES, rowOf, STATUS_CONTRACT_MATCHES } from '../hooks/log'
 import { cardParts, dockLayout, failedDrawing, inlineLayout, merged, piecesOf, rowParts, wrapRow, type Drawn } from '../hooks/layout'
 import { GLYPH, GLYPH_COLOR, NOTHING_EXPANDED, moreText, noneActiveText, noSessionBlock, paneBlocks, statsPressKey, type Block, type Row, type Span } from '../hooks/rows'
 import { metaText } from '../hooks/meta'
 import { treeOf } from '../hooks/plan-tree'
-import { NO_SPEND } from '../hooks/ranking'
 import { barCounts } from '../hooks/status-bar'
 import { cells, graphemes } from '../hooks/width'
-import { MAX_READ_BYTES, TaskRegisterSource, registerPaths, skippedText, unlessMissing, type GoalSource, type RegisterPaths, type StreamMarks } from '../hooks/source'
+import { MAX_READ_BYTES, TaskRegisterSource, registerPaths, skippedText, unlessMissing, type RegisterPaths, type StreamMarks } from '../hooks/source'
 import { areaView, MAX_FINISHED, ownerGroups, sameView } from '../hooks/view'
 import { HELD_DAYS } from '../hooks/done'
 import type { TeamFiles } from '../hooks/places'
-import { HOUR, LIKE_MEDIANS, MemoryFiles, NOT_PICKED_UP_HOURS, NOW, NO_FOLD_TEAM, NO_TEAM, NO_TREE_GOALS, S1, S2, S3, SNAPSHOT_SETTINGS, TEAM_SETTINGS, approveLine, bigRegister, clockAt, createLine, decideLine, iso, markLine, statusLine, tasksWeekText, treeAt, updateLine, waitingLine, verifyingLine } from './fixtures'
+import { goalLine, goalRankLine, HOUR, MemoryFiles, NOT_PICKED_UP_HOURS, NOW, NO_FOLD_TEAM, NO_TEAM, S1, S2, S3, SNAPSHOT_SETTINGS, TEAM_SETTINGS, approveLine, bigRegister, clockAt, createLine, decideLine, iso, markLine, statusLine, tasksWeekText, treeAt, updateLine, waitingLine, verifyingLine } from './fixtures'
 import { foldTreeOf } from './fold-tree'
 import { planReadOf, withPlan } from './served-plan'
 
 const DAY = 24 * HOUR
 
-const PATHS: RegisterPaths = { events: 'R/tasks/events.jsonl', marks: 'R/tasks/inbox-marks.jsonl', goals: 'R/tasks/goals.jsonl', inboxDir: 'R/inbox', tasksWeek: 'R/tasks/usage/tasks.week.json' }
+const PATHS: RegisterPaths = { events: 'R/tasks/events.jsonl', marks: 'R/tasks/inbox-marks.jsonl', inboxDir: 'R/inbox' }
+/** The goals and tasks' week files teamrig keeps beside the register, which the pane does not read (T6183). */
+const GOALS = 'R/tasks/goals.jsonl'
+const TASKS_WEEK = 'R/tasks/usage/tasks.week.json'
 
 /** The rows the pane draws from event lines, read by teamrig's reader, in the order the tasks were created. */
 function rowsOf(lines: readonly string[]): TaskRow[] {
@@ -211,10 +213,6 @@ describe('log', () => {
 
   test("the focus keys the plugin contract spells out are the ones teamrig's ranking reads", async () => {
     expect(FOCUS_CONTRACT_MATCHES).toBe(true)
-  })
-
-  test("the spend the plugin contract spells out is the one teamrig's stored sizing reads", async () => {
-    expect(SPEND_CONTRACT_MATCHES).toBe(true)
   })
 
   test("a row carries its wait's answer and the owner's decision, so plan order reads an answered wait as teamrig list does: able to move", async () => {
@@ -406,8 +404,6 @@ describe('view', () => {
     expect(sameView(base, { ...base, now: NOW + 2 * HOUR })).toBe(false)
     expect(sameView(base, { ...base, unreadInbox: 1 })).toBe(false)
     expect(sameView(base, { ...base, focus: { ...base.focus, expedite: { ...base.focus.expedite, ownerP1: false } } })).toBe(false)
-    expect(sameView(base, { ...base, goals: { A1: { parent: null, rank: 1, slice: null } } })).toBe(false)
-    expect(sameView(base, { ...base, spend: { spentPct: { T1: 0.2 }, likeMedians: [] } })).toBe(false)
     const plan = { at: NOW, validUntil: null, week: null, tasks: [], finished: [], ownerCards: null }
     expect(sameView(base, { ...base, plan })).toBe(false)
     expect(sameView({ ...base, plan }, { ...base, plan: { ...plan } })).toBe(true)
@@ -1428,9 +1424,7 @@ describe('source', () => {
     expect(registerPaths({ tasksDir: 'D:\\team\\state\\', inboxDir: 'D:/team/state/inbox/' })).toEqual({
       events: 'D:/team/state/events.jsonl',
       marks: 'D:/team/state/inbox-marks.jsonl',
-      goals: 'D:/team/state/goals.jsonl',
       inboxDir: 'D:/team/state/inbox',
-      tasksWeek: 'D:/team/state/usage/tasks.week.json',
     })
   })
 
@@ -1456,7 +1450,7 @@ describe('source', () => {
     files.write(PATHS.events, createLine('T1', { owner: 'po', by: 'po', at: NOW }))
     files.write(PATHS.marks, markLine('po', 2, S1, NOW, 'b'))
     files.write(`${PATHS.inboxDir}/po.md`, 'a\nb\n\nc\n')
-    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS)
+    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null)
 
     const first = await source.poll({ claudeSession: S1, pinned: null, now: NOW })
     expect(first?.area).toBe('po')
@@ -1478,7 +1472,7 @@ describe('source', () => {
     const inbox = `${PATHS.inboxDir}/po.md`
     files.write(inbox, 'one\ntwo\nthree\n')
     files.write(PATHS.marks, markLine('po', 2, S1, NOW, 'two'))
-    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS)
+    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null)
     const unread = async () => (await source.poll({ claudeSession: S1, pinned: null, now: NOW, force: true }))?.unreadInbox
     expect(await unread()).toBe(1)
     // Appended: the lines past the mark.
@@ -1503,14 +1497,14 @@ describe('source', () => {
     files.write(`${PATHS.inboxDir}/po.md`, lines.join('\n'))
     files.write(`${PATHS.inboxDir}/etl.md`, lines.join('\n'))
     files.write(PATHS.marks, markLine('po', 3, S1, NOW, 'undated note'))
-    const marked = await new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS).poll({ claudeSession: S1, pinned: null, now: NOW })
+    const marked = await new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null).poll({ claudeSession: S1, pinned: null, now: NOW })
     expect(marked?.unreadInbox).toBe(2)
     expect(marked?.inbox).toEqual([
       { key: 'inbox:1', at: Date.UTC(2026, 9, 13, 9, 0), from: 'lead', text: 'read this morning', unread: false },
       { key: 'inbox:3', at: Date.UTC(2026, 9, 11, 10, 0), from: 'qa', text: 'unread for two days', unread: true },
       { key: 'inbox:4', at: Date.UTC(2026, 9, 13, 13, 30), from: 'docs', text: 'new', unread: true },
     ])
-    const unmarked = await new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS).poll({ claudeSession: S1, pinned: 'etl', now: NOW })
+    const unmarked = await new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null).poll({ claudeSession: S1, pinned: 'etl', now: NOW })
     expect(unmarked?.unreadInbox).toBe(null)
     expect(unmarked?.inbox.map(item => [item.key, item.unread])).toEqual([
       ['inbox:1', false],
@@ -1534,13 +1528,13 @@ describe('source', () => {
       createLine('T7', { owner: 'po', by: 'po', at: NOW - 10 * DAY }),
       statusLine('T7', 'po', NOW - HELD_DAYS * DAY - 60_000, 'done'),
     ].join('\n'))
-    const snap = await new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS).poll({ claudeSession: S1, pinned: 'po', now: NOW })
+    const snap = await new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null).poll({ claudeSession: S1, pinned: 'po', now: NOW })
     // T2 and T6 finished days ago, within HELD_DAYS: the Archive page and search show them. T7 finished a minute before.
     expect(snap?.tasks.map(task => task.id)).toEqual(['T1', 'T2', 'T3', 'T4', 'T5', 'T6'])
 
     const big = new MemoryFiles()
     big.write(PATHS.events, bigRegister(20_000).join('\n'))
-    const all = await new TaskRegisterSource(big, PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS).poll({ claudeSession: S1, pinned: 'po', now: NOW })
+    const all = await new TaskRegisterSource(big, PATHS, TEAM_SETTINGS, null).poll({ claudeSession: S1, pinned: 'po', now: NOW })
     // po's 408 and the last task, its done line past the 20,000th; none of the 3,673 finished a month ago.
     expect(all?.tasks.length).toBe(409)
     expect(all?.problem).toBe(null)
@@ -1550,7 +1544,7 @@ describe('source', () => {
     const files = new MemoryFiles()
     const good = createLine('T1', { owner: 'po', by: 'lead', at: NOW })
     files.write(PATHS.events, [good, '{"v":2', createLine('T2', { owner: 'po', by: 'lead', at: NOW, lineKeys: { v: EVENT_VERSION + 1 } }), statusLine('T9', 'po', NOW, 'done')].join('\n'))
-    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS)
+    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null)
     const first = await source.poll({ claudeSession: S1, pinned: 'po', now: NOW })
     expect(first?.tasks.map(task => task.id)).toEqual(['T1'])
     expect(first?.problem).toBe('events.jsonl: 1 unreadable line(s), 1 line(s) from a newer teamrig, 1 event(s) naming no task')
@@ -1559,41 +1553,34 @@ describe('source', () => {
   })
 
   test('a pin wins over the inbox read, and missing files read as an empty register with no unread count', async () => {
-    const source = new TaskRegisterSource(new MemoryFiles(), PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS)
+    const source = new TaskRegisterSource(new MemoryFiles(), PATHS, TEAM_SETTINGS, null)
     const snap = await source.poll({ claudeSession: S1, pinned: 'etl', now: NOW })
     const fold: FoldSnapshot = { tasks: [], area: 'etl', areaSource: 'pinned', unreadInbox: null, inbox: [], problem: null, ...NO_FOLD_TEAM, ...SNAPSHOT_SETTINGS, now: NOW }
     expect(snap).toEqual(fold)
   })
 
-  test("a snapshot carries what its own tasks spent from the team's tasks' week file, and every median", async () => {
+  // teamrig's plan ranks by the goals and what tasks cost (T6183): the events stream marks the plan when either moves,
+  // so the pane reads neither file, and one moving alone draws nothing new from the fold.
+  test("a goal's rank or the tasks' week file moving alone gives no new snapshot: the plan teamrig serves ranks by them", async () => {
     const files = new MemoryFiles()
-    files.write(PATHS.events, createLine('T1', { owner: 'po', by: 'lead', at: NOW }))
-    files.write(PATHS.tasksWeek, tasksWeekText({ spentPct: { T1: 0.2, T7: 1 }, likeMedians: LIKE_MEDIANS }))
-    const snap = await new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS).poll({ claudeSession: S1, pinned: 'po', now: NOW })
-    expect(snap?.spend).toEqual({ spentPct: { T1: 0.2 }, likeMedians: LIKE_MEDIANS })
+    files.write(PATHS.events, createLine('T1', { owner: 'po', by: 'lead', at: NOW, goals: ['A1'] }))
+    files.write(GOALS, goalLine('A1'))
+    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null)
+    const at = { claudeSession: S1, pinned: 'po', now: NOW }
+    expect(await source.poll(at)).not.toBe(null)
+    files.write(GOALS, [goalLine('A1'), goalRankLine('A1', 1)].join('\n'))
+    files.write(TASKS_WEEK, tasksWeekText({ spentPct: { T1: 0.2 }, likeMedians: [] }))
+    expect(await source.poll(at)).toBe(null)
+    expect(await source.pollFiles(at)).toBe(null)
   })
 
-  test("the tasks' week file moving alone gives a new snapshot: a task's size, and so its place, moved with no register event", async () => {
+  test("pollFiles says a served document's file moved for the register, the inbox and a new area, never for a bare force", async () => {
     const files = new MemoryFiles()
     files.write(PATHS.events, createLine('T1', { owner: 'po', by: 'lead', at: NOW }))
-    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS)
-    expect((await source.poll({ claudeSession: S1, pinned: 'po', now: NOW }))?.spend).toEqual(NO_SPEND)
-    expect(await source.poll({ claudeSession: S1, pinned: 'po', now: NOW })).toBe(null)
-    files.write(PATHS.tasksWeek, tasksWeekText({ spentPct: { T1: 0.2 }, likeMedians: [] }))
-    expect((await source.poll({ claudeSession: S1, pinned: 'po', now: NOW }))?.spend).toEqual({ spentPct: { T1: 0.2 }, likeMedians: [] })
-  })
-
-  test("pollFiles says a served document's file moved for the register, the inbox and a new area, never for the week file or a bare force", async () => {
-    const files = new MemoryFiles()
-    files.write(PATHS.events, createLine('T1', { owner: 'po', by: 'lead', at: NOW }))
-    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS)
+    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null)
     const at = { claudeSession: S1, pinned: 'po', now: NOW }
     expect((await source.pollFiles(at))?.isServedMoved).toBe(true)
     expect(await source.pollFiles(at)).toBe(null)
-    files.write(PATHS.tasksWeek, tasksWeekText({ spentPct: { T1: 0.2 }, likeMedians: [] }))
-    const week = await source.pollFiles(at)
-    expect(week?.isServedMoved).toBe(false)
-    expect(week?.snapshot.spend).toEqual({ spentPct: { T1: 0.2 }, likeMedians: [] })
     expect((await source.pollFiles({ ...at, force: true }))?.isServedMoved).toBe(false)
     files.write(PATHS.events, [createLine('T1', { owner: 'po', by: 'lead', at: NOW }), createLine('T2', { owner: 'po', by: 'lead', at: NOW })].join('\n'))
     expect((await source.pollFiles(at))?.isServedMoved).toBe(true)
@@ -1602,29 +1589,10 @@ describe('source', () => {
     expect((await source.pollFiles({ ...at, pinned: 'etl' }))?.isServedMoved).toBe(true)
   })
 
-  test("pollFiles says a served document's file moved for a goal's rank, which the plan is ordered by", async () => {
-    const files = new MemoryFiles()
-    files.write(PATHS.events, createLine('T1', { owner: 'po', by: 'lead', at: NOW }))
-    let isRankMoved = false
-    const goals: GoalSource = {
-      refresh: async () => {
-        const moved = isRankMoved
-        isRankMoved = false
-        return moved
-      },
-      current: {},
-    }
-    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null, goals)
-    const at = { claudeSession: S1, pinned: 'po', now: NOW }
-    await source.pollFiles(at)
-    expect(await source.pollFiles(at)).toBe(null)
-    isRankMoved = true
-    expect((await source.pollFiles(at))?.isServedMoved).toBe(true)
-  })
 
   test("each snapshot carries the team config's settings the source was made with: its NOT PICKED UP hours, zone and owner marker", async () => {
     const drawn = { notPickedUpAfterHours: 48, timeZone: 'Asia/Jerusalem', ownerSource: 'boss' }
-    const source = new TaskRegisterSource(new MemoryFiles(), PATHS, { ...TEAM_SETTINGS, ...drawn }, null, NO_TREE_GOALS)
+    const source = new TaskRegisterSource(new MemoryFiles(), PATHS, { ...TEAM_SETTINGS, ...drawn }, null)
     const settingsOf = (snap: FoldSnapshot | null) =>
       snap === null ? null : { notPickedUpAfterHours: snap.notPickedUpAfterHours, timeZone: snap.timeZone, ownerSource: snap.ownerSource }
     expect(settingsOf(await source.poll({ claudeSession: S1, pinned: 'etl', now: NOW }))).toEqual(drawn)
@@ -1640,7 +1608,7 @@ describe('source', () => {
   test("names the area as teamrig's commands do, from the team's config and rename log, a rename on the next poll", async () => {
     const files = new MemoryFiles()
     files.write(WEB.config, WEB_CONFIG)
-    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, WEB, NO_TREE_GOALS)
+    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, WEB)
     expect(namesOf(await source.poll({ claudeSession: S1, pinned: 'api', now: NOW }))).toEqual({ team: 'web', areaName: 'web-backend' })
     expect(await source.poll({ claudeSession: S1, pinned: 'api', now: NOW })).toBe(null)
 
@@ -1652,23 +1620,23 @@ describe('source', () => {
   })
 
   test('a team with no config file names no session, and with no team found neither the team nor a name shows', async () => {
-    const noConfig = new TaskRegisterSource(new MemoryFiles(), PATHS, TEAM_SETTINGS, WEB, NO_TREE_GOALS)
+    const noConfig = new TaskRegisterSource(new MemoryFiles(), PATHS, TEAM_SETTINGS, WEB)
     expect(namesOf(await noConfig.poll({ claudeSession: S1, pinned: 'api', now: NOW }))).toEqual({ team: 'web', areaName: null })
-    const noTeam = new TaskRegisterSource(new MemoryFiles(), PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS)
+    const noTeam = new TaskRegisterSource(new MemoryFiles(), PATHS, TEAM_SETTINGS, null)
     expect(namesOf(await noTeam.poll({ claudeSession: S1, pinned: 'api', now: NOW }))).toEqual({ team: null, areaName: null })
   })
 
   test("carries who leads whom from the team's config, a promotion on the next poll, and none with no config file", async () => {
     const files = new MemoryFiles()
     files.write(WEB.config, WEB_CONFIG)
-    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, WEB, NO_TREE_GOALS)
+    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, WEB)
     const leadsOf = async () => (await source.poll({ claudeSession: S1, pinned: 'api', now: NOW }))?.leads
     expect(await leadsOf()).toEqual({ lead: 'lead', leaderOf: { api: 'lead', ui: 'lead' } })
 
     files.write(WEB.config, JSON.stringify({ ...WEB_TEAM, leads: { api: ['ui'] } }))
     expect(await leadsOf()).toEqual({ lead: 'lead', leaderOf: { api: 'lead', ui: 'api' } })
 
-    const noConfig = new TaskRegisterSource(new MemoryFiles(), PATHS, TEAM_SETTINGS, WEB, NO_TREE_GOALS)
+    const noConfig = new TaskRegisterSource(new MemoryFiles(), PATHS, TEAM_SETTINGS, WEB)
     expect((await noConfig.poll({ claudeSession: S1, pinned: 'api', now: NOW }))?.leads).toBe(null)
   })
 
@@ -1681,10 +1649,10 @@ describe('source', () => {
       statusLine('T1', 'lead', NOW - HOUR, 'in-progress'),
     ].join('\n'))
     const logged: TeamFiles = { ...WEB, turnLog: { dir: 'K/teams/web/state/turn-log', keepHours: 24 } }
-    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, logged, NO_TREE_GOALS)
+    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, logged)
     expect((await source.poll({ claudeSession: S1, pinned: 'api', now: NOW }))?.work).toEqual([{ session: 'api', task: 'T1', at: NOW - 2 * HOUR }])
 
-    const unlogged = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, WEB, NO_TREE_GOALS)
+    const unlogged = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, WEB)
     expect((await unlogged.poll({ claudeSession: S1, pinned: 'api', now: NOW }))?.work).toEqual([])
   })
 })
@@ -1707,7 +1675,7 @@ function livePorts(files: MemoryFiles, ids: string[]) {
   const clock = { now: NOW }
   const pins = new Map<string, string>()
   const ports: LivePorts = {
-    source: servingNoCards(new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null, NO_TREE_GOALS)),
+    source: servingNoCards(new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null)),
     sessionId: async () => ids[0] ?? 'none',
     now: async () => clock.now,
     publish: async change => {

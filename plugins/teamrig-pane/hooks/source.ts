@@ -3,10 +3,9 @@
 // and the register put together by teamrig's own read entry (hooks/core/read), so the pane shows what
 // teamrig's commands show, on a register never rotated and on a rotated one alike.
 // File access goes through `Files`, which register.tsx backs with $.fs and tests with a fake.
-import type { AreaSource, DrawnSettings, FoldSnapshot, GoalRanks, TaskCounts, TaskRow, TaskSpend, TeamLeads, TeamSettings, WorkMark } from '../types'
+import type { AreaSource, DrawnSettings, FoldSnapshot, TaskCounts, TaskRow, TeamLeads, TeamSettings, WorkMark } from '../types'
 import {
   assemble,
-  GOALS_FILE,
   indexMarks,
   inboxLines,
   layoutPaths,
@@ -19,7 +18,6 @@ import {
   readSnapshotText,
   Roster,
   taskNumber,
-  TASKS_WEEK_IN_STATE,
   unreadOf,
   workingSetPlan,
   type ConfigRead,
@@ -36,7 +34,6 @@ import { inboxItems } from './inbox'
 import { teamLeads } from './leads'
 import { rowOf } from './log'
 import type { TeamFiles } from './places'
-import { NO_SPEND, spendFor, spendIn } from './ranking'
 import { NO_TASK_COUNTS, taskCountsOf } from './task-counts'
 import { isActive } from './view'
 import { workMarks } from './work'
@@ -72,12 +69,12 @@ export async function unlessMissing<T, M>(call: () => Promise<T>, exists: () => 
 
 /**
  * The register's files: the events the tasks are folded from (the tail, beside which a rotated register
- * keeps its snapshot and archive, named by teamrig's layoutPaths), the inbox read marks, the team's goals, what its
- * tasks cost this week (`usage/tasks.week.json`, which the team's budget hooks write), and the inbox folder.
+ * keeps its snapshot and archive, named by teamrig's layoutPaths), the inbox read marks and the inbox folder. Goals and
+ * what tasks cost are teamrig's to rank by: the plan document serves the order they make.
  */
-export type RegisterPaths = { events: string; marks: string; goals: string; tasksWeek: string; inboxDir: string }
+export type RegisterPaths = { events: string; marks: string; inboxDir: string }
 
-/** The register's folders: its state folder (events, inbox read marks, goals, tasks' week) and its inbox folder. */
+/** The register's folders: its state folder (events, inbox read marks) and its inbox folder. */
 export type RegisterDirs = { tasksDir: string; inboxDir: string }
 
 /** A path with forward slashes and no trailing one. */
@@ -91,17 +88,9 @@ export function registerPaths(dirs: RegisterDirs): RegisterPaths {
   return {
     events: `${tasks}/events.jsonl`,
     marks: `${tasks}/inbox-marks.jsonl`,
-    goals: `${tasks}/${GOALS_FILE}`,
-    tasksWeek: `${tasks}/${TASKS_WEEK_IN_STATE.join('/')}`,
     inboxDir: slashed(dirs.inboxDir),
   }
 }
-
-/**
- * The goals a ranking reads (tree-goals.ts TreeGoals), handed in as tree-goals.ts reads WatchedFile from here: `refresh`
- * answers true when a rank or a parent moved, and a throw keeps the last good ranks.
- */
-export type GoalSource = { refresh(): Promise<boolean>; readonly current: GoalRanks }
 
 /**
  * The most one read copies: $.fs.read rejects a bigger file, and has no ranged read. A register never
@@ -291,11 +280,9 @@ export type FilePoll = {
   readonly snapshot: FoldSnapshot
   /**
    * True when a file teamrig builds a served document from moved (the register, the config or the rename log, the
-   * area's inbox, the read marks, and for the plan the goals' ranks) or the area changed. A move in another team's
-   * register is not seen here: the plan is asked again within the document read's 60 s. False for a bare `force`
-   * and for a move of spend alone: the budget
-   * hooks write it on every session's turn, and a run for each would be a `node` start every open pane pays, for a
-   * score a metered size moves by little.
+   * area's inbox, the read marks) or the area changed; false for a bare `force`. A move this fold does not read (a
+   * goal's rank, what tasks cost, another team's register) is not seen here: the events stream marks the plan for it,
+   * and with no stream followed the plan is asked again within the document read's 60 s.
    */
   readonly isServedMoved: boolean
   /** True when the area drawn changed: its inbox is another session's, which no frame of the stream followed marks. */
@@ -326,21 +313,15 @@ export class TaskRegisterSource {
   private readonly names: TeamNames | null
   /** The hours the team keeps its turn log, the work marks' window; null with no team or no team config, which have none. */
   private readonly keepHours: number | null
-  /** The goals of the tree, which a task's score reads. */
-  private readonly goals: GoalSource
-  /** What the team's tasks cost this week, which a task's size, and so its score, reads. */
-  private readonly spend: WatchedFile<TaskSpend>
 
-  constructor(files: Files, paths: RegisterPaths, settings: TeamSettings, team: TeamFiles | null, goals: GoalSource) {
+  constructor(files: Files, paths: RegisterPaths, settings: TeamSettings, team: TeamFiles | null) {
     this.files = files
     this.paths = paths
-    this.goals = goals
     // Which waits are the owner's is teamrig's to judge: the plan document serves the cards (document-source.ts).
     const { requireDecisionCard: _judgedByTeamrig, ...drawn } = settings
     this.drawn = drawn
     this.register = new LayoutRegister(files, paths.events)
     this.marks = new WatchedFile(files, paths.marks, readMarks, readMarks(''))
-    this.spend = new WatchedFile(files, paths.tasksWeek, spendIn, NO_SPEND)
     this.names = team === null ? null : new TeamNames(files, team)
     this.keepHours = team?.turnLog?.keepHours ?? null
   }
@@ -366,8 +347,6 @@ export class TaskRegisterSource {
       this.work = this.keepHours === null ? [] : workMarks(events, now - this.keepHours * HOUR_MS, atWindowStart)
       this.taskCounts = taskCountsOf(this.register.current.state.tasks.values(), this.register.current.retired !== null)
     }
-    const goalsChanged = await this.goals.refresh()
-    const spendChanged = await this.spend.refresh()
     const marksChanged = await this.marks.refresh()
     const { byArea, areaBySession } = indexMarks(this.marks.current.marks)
     const inboxArea = areaBySession.get(claudeSession) ?? null
@@ -378,15 +357,13 @@ export class TaskRegisterSource {
     this.lastArea = area
     const inboxChanged = this.inbox ? await this.inbox.refresh() : false
     const namesChanged = this.names ? await this.names.refresh() : false
-    if (!force && !registerChanged && !goalsChanged && !spendChanged && !marksChanged && !areaChanged && !inboxChanged && !namesChanged) return null
+    const isServedMoved = registerChanged || marksChanged || areaChanged || inboxChanged || namesChanged
+    if (!force && !isServedMoved) return null
 
     // An area that never ran `inbox read` has no mark: its count is unknown, not everything.
     const mark = area === null ? undefined : byArea.get(area)
     const lines = this.inbox?.current ?? []
     const unread = area !== null && mark !== undefined ? unreadOf(area, lines, mark, lineHash) : null
-    // A task of another team's register moving is no signal here: the pane reads none of them (T4759), and the plan
-    // that holds such a move is asked for again within the document read's own 60 s.
-    const isServedMoved = registerChanged || goalsChanged || marksChanged || areaChanged || inboxChanged || namesChanged
     const snapshot: FoldSnapshot = {
       tasks: this.tasks,
       area,
@@ -399,8 +376,6 @@ export class TaskRegisterSource {
       inbox: inboxItems(lines, unread === null ? null : unread.total - unread.lines.length, now),
       problem: skippedText(this.paths, this.register.current, this.marks.current),
       ...this.drawn,
-      goals: this.goals.current,
-      spend: spendFor(this.spend.current, this.tasks.map(task => task.id)),
       taskCounts: this.taskCounts,
       plan: null,
       now,

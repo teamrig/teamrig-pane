@@ -29,10 +29,8 @@ import { NO_DIFFS } from './diff'
 import { FIRST_FIELD, NO_LANDINGS } from './find-field'
 import { AT_LIST } from './nav'
 import { NO_COPIES } from './outside-copies'
-import { NO_SPEND } from './ranking'
 import { NOTHING_EXPANDED, NOTHING_FOLDED } from './rows'
 import { NO_TASK_COUNTS } from './task-counts'
-import { NO_GOAL_RANKS } from './tree-goals'
 
 /** The snapshot before the first read of the register. */
 export const EMPTY_SNAPSHOT: Snapshot = {
@@ -50,8 +48,6 @@ export const EMPTY_SNAPSHOT: Snapshot = {
   timeZone: TimeZone.UTC.name,
   ownerSource: DEFAULT_REGISTER.ownerSource,
   focus: DEFAULT_FOCUS,
-  goals: NO_GOAL_RANKS,
-  spend: NO_SPEND,
   ownerCards: {},
   taskCounts: NO_TASK_COUNTS,
   plan: null,

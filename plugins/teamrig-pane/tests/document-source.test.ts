@@ -462,8 +462,6 @@ describe('DocumentSource: what it draws', () => {
     expect(snapshot.focus.parkAfterDays).toBe(9)
     expect(snapshot.team).toBe('shop')
     expect(snapshot.work).toEqual(BASE.work)
-    expect(snapshot.goals).toBe(BASE.goals)
-    expect(snapshot.spend).toBe(BASE.spend)
     expect(snapshot.taskCounts).toBe(BASE.taskCounts)
     expect(snapshot.now).toBe(NOW + 5)
   })

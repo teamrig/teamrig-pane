@@ -2,8 +2,8 @@
 // read entry (src/read/index.ts) and the modules it reaches, written by scripts/sync-core.ts, so every
 // event, status and line teamrig writes reads here as teamrig's own commands read it (T248). This file
 // only maps a folded task to the row the pane draws.
-import type { AnswerRow, DecisionRow, RankFocus, TaskRow, TaskSpend, TaskStatus, WaitRow } from '../types'
-import type { RankingFocus, StoredSpend, Task, TaskStatus as ReadStatus, WaitReason } from './core/read/index'
+import type { AnswerRow, DecisionRow, RankFocus, TaskRow, TaskStatus, WaitRow } from '../types'
+import type { RankingFocus, Task, TaskStatus as ReadStatus, WaitReason } from './core/read/index'
 
 /** True only when A and B are the same union. */
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
@@ -21,8 +21,6 @@ export const FOCUS_CONTRACT_MATCHES: Same<RankFocus, RankingFocus> = true
 // waiting task can move (core register/can-move.ts).
 export const ANSWER_CONTRACT_MATCHES: Same<AnswerRow | null, Task['answer']> = true
 export const DECISION_CONTRACT_MATCHES: Same<DecisionRow | null, Task['decided']> = true
-// The same for what tasks have cost, which a ranking sizes them by (core register/ranking.ts storedSizing).
-export const SPEND_CONTRACT_MATCHES: Same<TaskSpend, StoredSpend> = true
 // The same for the mark of a description the snapshot left out (core register/description-cut.ts).
 export const DESCRIPTION_CUT_CONTRACT_MATCHES: Same<TaskRow['descriptionCut'], Task['descriptionCut']> = true
 

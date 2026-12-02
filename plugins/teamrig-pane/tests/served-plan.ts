@@ -8,12 +8,11 @@ import { MS_PER_DAY, parseDeadline } from '../hooks/core/core/time'
 import { ACTIVE_STATUSES, ownerCardsBySession, taskNumber, TaskTree, type NextMove, type Task } from '../hooks/core/read/index'
 import { planBand, type PlanPlace } from '../hooks/core/register/tree'
 import { planOf, type PlanRead } from '../hooks/plan-document'
-import { rankingOf } from '../hooks/ranking'
 import { parseDocument, type JsonRecord } from '../hooks/read-document'
 import { zoneNamed } from '../hooks/zone'
 import { titledCards } from '../hooks/document-source'
 import type { Snapshot, TaskRow } from '../types'
-import { foldTreeOf, type FoldSource } from './fold-tree'
+import { foldTreeOf, rankingOf, type FoldSource } from './fold-tree'
 
 /** The settings whose days turn an answer of the plan with no file moving (`focus.score.dueSoonDays`, `focus.parkAfterDays`). */
 type PlanTurns = { readonly dueSoonDays: number; readonly parkAfterDays: number }
@@ -117,7 +116,7 @@ export function servedPlan(fold: FoldSource): JsonRecord {
  * its security verdict, which a row does not carry.
  */
 export function servedOwnerCards(tasks: ReadonlyMap<string, Task>, fold: FoldSource, requireDecisionCard: boolean): JsonRecord[] {
-  const tree = new TaskTree(tasks, new Date(fold.now), zoneNamed(fold.timeZone), undefined, undefined, rankingOf(fold.focus, fold.ownerSource, fold.goals, fold.spend))
+  const tree = new TaskTree(tasks, new Date(fold.now), zoneNamed(fold.timeZone), undefined, undefined, rankingOf(fold))
   const served: JsonRecord[] = []
   for (const [session, cards] of ownerCardsBySession([...tasks.values()], tree, fold.ownerSource, requireDecisionCard)) {
     const later = cards.later.map(({ task, until }) => ({ id: task.id, until, back: parseDeadline(until, tree.zone)?.getTime() ?? Number.POSITIVE_INFINITY }))

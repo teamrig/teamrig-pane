@@ -23,7 +23,6 @@ import { Refresher } from '../hooks/refresher'
 import { FollowedAsker, registerSubject, type HeldDocuments } from '../hooks/register-subject'
 import { registerPaths, TaskRegisterSource, type Files } from '../hooks/source'
 import { findTeamrigCli, fixedCli, UI_LOOKUPS, type CliFiles, type CliRun, type TeamrigCli } from '../hooks/teamrig-cli'
-import { TreeGoals } from '../hooks/tree-goals'
 import type { TaskDetail, TaskRow } from '../types'
 import { withActs } from './acts-front'
 import type { Focus, Front } from './app'
@@ -287,7 +286,7 @@ function sourceOf(
   if (places.kind === 'problem') return { source: { missing: places.problem }, held: NOTHING_HELD }
   const paths = registerPaths(places.dirs)
   const { team } = places
-  const files = new TaskRegisterSource(deps.files, paths, places.settings, team, new TreeGoals(deps.files, paths.goals, team))
+  const files = new TaskRegisterSource(deps.files, paths, places.settings, team)
   // The UI draws finished tasks only within HELD_DAYS, so its runs ask teamrig for no older ones (T5838): a team's
   // whole history was read, parsed and held on every read only to be left out. While the team's one
   // `events --publish` (a pane tab's) is live, the documents come from its files in place of a run each 60 s (T5837).
