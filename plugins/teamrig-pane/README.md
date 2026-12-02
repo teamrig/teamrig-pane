@@ -12,7 +12,8 @@ Claude Code's fullscreen UI. It reads files only (the Meetings view and the Team
 list reads the register again when `teamrig events` (teamrig 0.504.0 or later) marks a document it draws, at
 most once every 5 s, else every 10 s. One tab per team runs that follower as `teamrig events --publish`, which
 writes the team's documents to its state folder, and every other tab reads those files instead of starting a read
-of its own (a teamrig older than `--publish` is followed per tab, as before); other views stat their files every 3 s and re-read one only when its size
+of its own (a teamrig older than `--publish` is followed per tab, as before). The dedicated UI (`teamrig ui`) follows
+the stream the same way, starting no follower of its own while a tab's publisher is live; other views stat their files every 3 s and re-read one only when its size
 or mtime moved; and a 60 s tick moves the due/age labels on. No model calls, so no tokens. Every time is on the team's clock and zone-marked
 (`14:20 IDT`), as teamrig prints it: the team config's `timeZone`, else the machine's zone (the
 session's `TZ`, else the system's). A switch over the list flips it to the session's git changes, or
