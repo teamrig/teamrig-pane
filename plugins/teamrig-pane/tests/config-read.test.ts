@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import { configReader } from '../hooks/config-read'
 
 /** A config whose `ui` session works in a project under the person's home folder. */
-const CONFIG = JSON.stringify({ launch: { ui: { project: '~/work/app' } } })
+const CONFIG = JSON.stringify({ sessions: ['lead', 'ui'], roles: { lead: 'lead' }, launch: { ui: { project: '~/work/app' } } })
 
 /** The `ui` session's project as `home`'s reader reads CONFIG. */
 function projectRead(home: string | null): string | undefined {
