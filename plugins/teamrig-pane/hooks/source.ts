@@ -124,6 +124,12 @@ export function skippedText(paths: RegisterPaths, register: RegisterSnapshot, ma
       `${fileName(paths.events)}: ${unreadable} unreadable line(s), ${newer} line(s) from a newer teamrig, ${orphans} event(s) naming no task`,
     )
   }
+  const skipped = register.skippedSnapshot
+  if (skipped !== null) {
+    // Named apart from the log's lines, in teamrig's served words (T5787): its reason can quote the snapshot's own fields.
+    const fix = skipped.newerVersion > 0 ? 'from a newer teamrig; update teamrig' : 'damaged or from an older teamrig'
+    parts.push(`${fileName(layoutPaths(paths.events).snapshot)}: not used (${fix}), so the whole history was read`)
+  }
   if (marks.unreadable + marks.newer > 0) {
     parts.push(`${fileName(paths.marks)}: ${marks.unreadable} unreadable line(s), ${marks.newer} line(s) from a newer teamrig`)
   }
