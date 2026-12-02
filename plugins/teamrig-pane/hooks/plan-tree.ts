@@ -11,6 +11,9 @@ import { zoneNamed } from './zone'
 
 const HOUR_MS = 3_600_000
 
+/** No ids of a tree the team left: the plan document names none apart (PlanTree's context). */
+const NO_AWAY: ReadonlySet<string> = new Set()
+
 /**
  * What treeOf reads from a snapshot (types/index.d.ts Snapshot): its tasks, the plan teamrig served for them (null
  * with none held), its clock, the team's NOT PICKED UP hours and zone, and who leads whom.
@@ -58,6 +61,10 @@ export class PlanTree {
         const status = own.get(id) ?? needed.get(id)
         return isTaskStatus(status) ? status : undefined
       },
+      // teamrig's plan document serves a need of a tree the team left with no status, as one no register holds, and
+      // names no such ids apart (src/interface/plan.ts), so the pane knows none: a need it cannot place reads finished,
+      // as before core read away ids as unknown.
+      away: NO_AWAY,
     }
   }
 
