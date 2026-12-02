@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { SpawnChunk, SpawnEnd, SpawnStream } from '../../plugins/teamrig-pane/hooks/spawn-stream.ts';
 import { Processes } from '../../plugins/teamrig-pane/ui/processes.ts';
 
 // The dedicated UI's process port runs real programs, so a plugin spec (which also runs under the engine's runner,
@@ -57,5 +58,63 @@ describe('the programs the UI runs', () => {
       [true, true],
     );
     await assert.rejects(processes.run(node(''), { timeoutMs: TIMEOUT_MS }), /the program is ending/);
+  });
+});
+
+/** Every piece `stream` answers, then how it ended. */
+async function drain(stream: SpawnStream): Promise<{ readonly pieces: SpawnChunk[]; readonly end: SpawnEnd }> {
+  const pieces: SpawnChunk[] = [];
+  for (;;) {
+    const step = await stream.next();
+    if (step.done === true) return { pieces, end: step.value };
+    pieces.push(step.value);
+  }
+}
+
+/** What the pieces of `pipe` wrote, joined. */
+const written = (pieces: readonly SpawnChunk[], pipe: SpawnChunk['stream']): string =>
+  pieces.filter(piece => piece.stream === pipe).map(piece => piece.text).join('');
+
+describe('the programs the UI follows', () => {
+  it('streams what a child writes on each stream, then how it ended', async () => {
+    const { pieces, end } = await drain(
+      new Processes().spawn(node("process.stdout.write('out'); process.stderr.write('err'); process.exitCode = 3"), {}),
+    );
+    assert.deepEqual([written(pieces, 'stdout'), written(pieces, 'stderr'), end], ['out', 'err', { code: 3, signal: null }]);
+  });
+
+  it('runs in the folder it is given, with its variables over the UI environment', async () => {
+    const { pieces } = await drain(
+      new Processes().spawn(node("process.stdout.write(process.env.TEAMRIG_SPEC_VAR + '|' + process.cwd())"), {
+        cwd: HERE,
+        env: { TEAMRIG_SPEC_VAR: 'set' },
+      }),
+    );
+    const [value, cwd] = written(pieces, 'stdout').split('|');
+    assert.deepEqual([value, realpathSync(cwd ?? '')], ['set', realpathSync(HERE)]);
+  });
+
+  it('rejects the first pull of a program that cannot start, and of an empty command', async () => {
+    const processes = new Processes();
+    await assert.rejects(processes.spawn(['teamrig-pane-no-such-program'], {}).next(), /ENOENT/);
+    await assert.rejects(processes.spawn([], {}).next(), /no program to run/);
+  });
+
+  it('kills the child when the stream is returned, answering done with the value given', async () => {
+    const stream = new Processes().spawn([NODE, ...WAITS], {});
+    const pending = stream.next();
+    const stopped = { code: null, signal: null };
+    assert.deepEqual(await stream.return(stopped), { done: true, value: stopped });
+    assert.deepEqual(await pending, { done: true, value: stopped });
+    assert.deepEqual(await stream.next(), { done: true, value: stopped });
+  });
+
+  it('ends every followed child when told to stop, and follows none after', async () => {
+    const processes = new Processes();
+    const followed = drain(processes.spawn([NODE, ...WAITS], {}));
+    processes.stopAll();
+    const { end } = await followed;
+    assert.deepEqual([end.code, end.signal !== null], [null, true]);
+    await assert.rejects(processes.spawn(node(''), {}).next(), /the program is ending/);
   });
 });
