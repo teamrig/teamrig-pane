@@ -29,6 +29,7 @@ if ('problem' in args) {
     files: DISK_FILES,
     cliFiles: DISK_CLI_FILES,
     run: (argv, init) => processes.run(argv, init),
+    spawn: (argv, init) => processes.spawn(argv, init),
     store,
     now: () => Date.now(),
     every: (ms, fn) => {

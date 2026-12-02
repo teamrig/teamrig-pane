@@ -1,5 +1,6 @@
 ﻿// The dedicated UI's team (ui/team-front.ts): its command line, the CLI and Node.js it calls back, and what it draws
-// and acts through, read from a team's files through the fake teamrig read (tests/fake-read.ts).
+// and acts through, read from a team's files through the fake teamrig read (tests/fake-read.ts), and the event stream
+// it follows, through scripted children (tests/scripted-child.ts).
 import { describe, expect, test } from 'claude-code/testing'
 import { POLL_MS as FOLLOW_MS, TICK_MS, type Timer } from '../hooks/live'
 import { GAP_MS, POLL_MS } from '../hooks/refresher'
@@ -8,11 +9,12 @@ import { MemoryStore } from '../hooks/pane-store'
 import { registerPaths } from '../hooks/source'
 import type { CliRun } from '../hooks/teamrig-cli'
 import { parseLastTyped } from '../ui/last-typed'
-import type { RunInit } from '../ui/processes'
+import type { RunInit, SpawnInit } from '../ui/processes'
 import { NO_TEAM_FRONT } from '../ui/program'
 import { NO_TEAM_PROBLEM, TeamFront, uiArgs, uiCli, UI_CONVERSATION, withNode, withTeam, type UiArgs } from '../ui/team-front'
 import { HELD_DAYS } from '../hooks/done'
 import { fakeRead } from './fake-read'
+import { ScriptedChild } from './scripted-child'
 import { DOCUMENTS_FOLDER, INDEX_FILE } from '../hooks/published-documents'
 import { askedOf, finishedWithinOf, task, tasksDocument } from './served-documents'
 import { HOUR, MemoryFiles, NOW, createLine, statusLine } from './fixtures'
@@ -49,6 +51,9 @@ function typedLine(team: string, session: string, at: string): string {
 
 type Ran = { readonly argv: readonly string[]; readonly init: RunInit }
 
+/** A follower the UI started: a child that writes nothing until a spec writes for it, so the tick keeps reading. */
+type Spawned = { readonly child: ScriptedChild; readonly init: SpawnInit }
+
 type RigTimer = { readonly ms: number; isCancelled: boolean; readonly fire: () => void }
 
 type Rig = {
@@ -57,6 +62,7 @@ type Rig = {
   /** The team's files, for a spec to change the register or the last-typed record under the UI. */
   readonly files: MemoryFiles
   readonly runs: Ran[]
+  readonly spawns: Spawned[]
   /** The timers started, by their period, whether each was cancelled, and its call. */
   readonly timers: RigTimer[]
 }
@@ -107,6 +113,7 @@ function rig(options: RigOptions = {}): Rig {
   const store = options.store ?? new MemoryStore(INITIAL_STATE)
   const { envError } = options
   const runs: Ran[] = []
+  const spawns: Spawned[] = []
   const timers: RigTimer[] = []
   const team = new TeamFront({
     args: options.args ?? { team: null, session: null },
@@ -119,6 +126,11 @@ function rig(options: RigOptions = {}): Rig {
     run: (argv, init): Promise<CliRun> => {
       runs.push({ argv, init })
       return read(argv)
+    },
+    spawn: (argv, init) => {
+      const child = new ScriptedChild(argv)
+      spawns.push({ child, init })
+      return child.stream
     },
     store,
     now: () => NOW,
@@ -135,7 +147,7 @@ function rig(options: RigOptions = {}): Rig {
     home: HOME,
     machineZone: 'UTC',
   })
-  return { team, store, files, runs, timers }
+  return { team, store, files, runs, spawns, timers }
 }
 
 const settled = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0))
@@ -238,7 +250,7 @@ describe("the UI's team", () => {
     expect(timers.map(timer => timer.ms).slice(0, 2)).toEqual([TICK_MS, POLL_MS])
   })
 
-  test("draws a task added to the register at the refresher's tick, with no event stream to follow", async () => {
+  test("draws a task added to the register at the refresher's tick, while the event stream says nothing", async () => {
     const { team, store, runs, files, timers } = rig({ args: { team: null, session: 'api' } })
     await team.start()
     await drain()
@@ -331,12 +343,14 @@ describe("the UI's team", () => {
     expect(await front.ports.readFile('notes/missing.md')).toMatchObject({ kind: 'missing' })
   })
 
-  test('with no team here or named, says how to name one and offers no acts', async () => {
-    const { team, store, runs } = rig({ cwd: '/elsewhere' })
+  test('with no team here or named, says how to name one, offers no acts and follows nothing', async () => {
+    const { team, store, runs, spawns } = rig({ cwd: '/elsewhere' })
     await team.start()
+    for (let turn = 0; turn < 10; turn += 1) await settled()
     expect((await store.read('snapshot')).problem).toBe(NO_TEAM_PROBLEM)
     expect(team.front(FOCUS)).toBe(NO_TEAM_FRONT)
     expect(runs).toEqual([])
+    expect(spawns).toEqual([])
   })
 
   test('a start that fails draws why, and still resolves', async () => {
@@ -365,6 +379,70 @@ describe("the UI's team", () => {
     // The register's tick, the refresher's poll, and the follow of the last-typed record (no session was named).
     expect(late.timers.some(timer => timer.ms === FOLLOW_MS)).toBe(true)
     expect(late.timers.every(timer => timer.isCancelled)).toBe(true)
+  })
+})
+
+/** Lets the UI's reads, runs and follows settle until `done` holds, failing after a bounded number of turns. */
+async function until(done: () => Promise<boolean>): Promise<void> {
+  for (let turn = 0; turn < 50; turn += 1) {
+    if (await done()) return
+    await settled()
+  }
+  throw new Error('the UI never settled')
+}
+
+/** The hello frame of teamrig's event stream, one line as `teamrig events --json` writes it. */
+function hello(marks: readonly (readonly [string, string])[]): string {
+  return `${JSON.stringify({ interface: '1.0', event: 'hello', documents: marks.map(([document, revision]) => ({ document, revision })) })}\n`
+}
+
+describe("the UI follows teamrig's event stream (T5066)", () => {
+  /** The UI started for session api, once its follower runs: the rig and that follower. */
+  async function following(): Promise<{ readonly rigged: Rig; readonly child: ScriptedChild }> {
+    const rigged = rig({ args: { team: null, session: 'api' } })
+    await rigged.team.start()
+    await until(() => Promise.resolve(rigged.spawns.length > 0))
+    const [first] = rigged.spawns
+    if (first === undefined) throw new Error('no follower started')
+    return { rigged, child: first.child }
+  }
+
+  test("publishes the team's documents on the Node.js teamrig ran, as the team it reads, in the UI's folder", async () => {
+    const { rigged, child } = await following()
+    expect(child.argv).toEqual([NODE, CLI_SCRIPT, 'events', '--json', '--publish', '--team', 'web'])
+    expect(rigged.spawns[0]?.init).toEqual({ cwd: '/work', env: { TEAMRIG_TEAM: 'web' } })
+    rigged.team.stop()
+  })
+
+  test('reads the register when a frame marks a document it draws, with no tick of the refresher', async () => {
+    const { rigged, child } = await following()
+    const added = createLine('T3', { at: NOW - HOUR, by: 'po', owner: 'api', title: 'Test the route' })
+    rigged.files.write(PATHS.events, [...EVENTS, added].join('\n'))
+    child.write(hello([['tasks', 'moved-1']]))
+    const taskIds = async (): Promise<string[]> => (await rigged.store.read('snapshot')).tasks.map(row => row.id)
+    await until(async () => {
+      // A mark's read waits out the gap from the refresher's first read; the poll is never fired.
+      for (const gap of rigged.timers.filter(timer => timer.ms === GAP_MS && !timer.isCancelled)) gap.fire()
+      return (await taskIds()).length === 3
+    })
+    expect(await taskIds()).toEqual(['T1', 'T2', 'T3'])
+    rigged.team.stop()
+  })
+
+  test("starts no follower while a pane tab's publisher of the team is live", async () => {
+    const rigged = rig({ args: { team: null, session: 'api' } })
+    rigged.files.write(`${PUBLISHED}/tasks.json`, JSON.stringify(tasksDocument('published-1', [task('T1'), task('T2')])))
+    rigged.files.write(`${PUBLISHED}/${INDEX_FILE}`, JSON.stringify({ interface: '1.0', at: new Date(NOW).toISOString(), documents: [{ document: 'tasks', revision: 'published-1' }], inbox: [] }))
+    await rigged.team.start()
+    for (let turn = 0; turn < 10; turn += 1) await settled()
+    expect(rigged.spawns).toEqual([])
+    rigged.team.stop()
+  })
+
+  test('a stop returns the stream, which ends the follower', async () => {
+    const { rigged, child } = await following()
+    rigged.team.stop()
+    expect(child.returns).toBe(1)
   })
 })
 
