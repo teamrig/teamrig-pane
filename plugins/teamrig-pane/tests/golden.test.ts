@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'claude-code/testing'
 import type { FoldSnapshot, TaskRow } from '../types'
-import { priorityText, readMarks, readRegister, showStored, waitsText } from '../hooks/core/read/index'
+import { GOALS_FILE, priorityText, readGoals, readMarks, readRegister, showStored, waitsText } from '../hooks/core/read/index'
 import { rowOf } from '../hooks/log'
 import { rankWords, whenWords } from '../hooks/meta'
 import { findPlaces } from '../hooks/places'
 import { treeOf, type PlanTree } from '../hooks/plan-tree'
 import { paneBlocks, type Block } from '../hooks/rows'
 import { registerPaths, skippedText, TaskRegisterSource } from '../hooks/source'
-import { TreeGoals } from '../hooks/tree-goals'
 import { clockOf } from '../hooks/zone'
 import {
   clockAt,
@@ -25,7 +24,7 @@ import {
   type GoldenRegister,
 } from '../scripts/golden-format'
 import { MemoryFiles } from './fixtures'
-import { foldTreeOf } from './fold-tree'
+import { foldTreeOf, type FoldGoals } from './fold-tree'
 import { GOLDEN } from './golden-register'
 import { withPlan } from './served-plan'
 
@@ -118,7 +117,7 @@ async function paneSnapshot(files: MemoryFiles): Promise<FoldSnapshot> {
   })
   if (places.kind !== 'found') throw new Error(places.kind === 'problem' ? places.problem : 'no team found')
   const paths = registerPaths(places.dirs)
-  const snap = await new TaskRegisterSource(files, paths, places.settings, places.team, new TreeGoals(files, paths.goals, places.team)).poll({
+  const snap = await new TaskRegisterSource(files, paths, places.settings, places.team).poll({
     claudeSession: GOLDEN_SESSION,
     pinned: null,
     now: GOLDEN.generatedAt,
@@ -127,9 +126,24 @@ async function paneSnapshot(files: MemoryFiles): Promise<FoldSnapshot> {
   return snap
 }
 
+/**
+ * The demo team's goals as teamrig's ranking read them when it listed: each one's parent, rank and open slice from its
+ * goals file. The pane reads none since T6183 (teamrig's plan carries the ranks), so the tree the fake teamrig serves
+ * its plan from takes them here.
+ */
+function goldenGoals(): FoldGoals {
+  const text = GOLDEN.files[`${STATE}/${GOALS_FILE}`] ?? ''
+  return Object.fromEntries([...readGoals(text).goals].map(([tag, { parent, rank, slice }]) => [tag, { parent, rank, slice }]))
+}
+
+/** The pane's first snapshot with the goals teamrig ranked by: what the fake teamrig builds the plan from. */
+async function goldenFold(files: MemoryFiles): Promise<FoldSnapshot & { readonly goals: FoldGoals }> {
+  return { ...(await paneSnapshot(files)), goals: goldenGoals() }
+}
+
 describe('golden', () => {
   test('draws every task teamrig lists, field for field, and counts the lines it skips as its WARN line does', async () => {
-    const snap = await paneSnapshot(goldenFiles())
+    const snap = await goldenFold(goldenFiles())
     expect(snap.timeZone).toBe(GOLDEN_TIME_ZONE)
     // The lead's T1 that team create opens, and alpha's and beta's seven.
     expect(linesOf(GOLDEN.list).length).toBe(8)
@@ -150,7 +164,7 @@ describe('golden', () => {
 
   test('draws its rows from what teamrig wrote: a waiting task\'s typed reasons and note, an open one\'s unfinished after', async () => {
     // The golden files hold no served plan, so the rows draw from the one the fake teamrig serves for these tasks.
-    const snap = withPlan(await paneSnapshot(goldenFiles()))
+    const snap = withPlan(await goldenFold(goldenFiles()))
     const blocks = paneBlocks(snap, 'mine')
     // Since when T2 works and T3 waits is the moment the capture ran.
     const since = (id: string) => whenWords(snap.tasks.find(task => task.id === id)?.statusAt ?? '', clockOf(snap))
@@ -180,11 +194,11 @@ describe('golden', () => {
   test("reads teamrig's own register fixtures as teamrig lists them, with the lines it skips counted alike", async () => {
     expect(GOLDEN.fixtures.map(fixture => fixture.name)).toEqual(['events-v0.jsonl', 'events-v1.jsonl', 'events-v2.jsonl'])
     // teamrig listed each with the demo team's config, so its settings, zone and leads.
-    const { notPickedUpAfterHours, timeZone, leads, focus, ownerSource, goals, spend } = await paneSnapshot(goldenFiles())
+    const { notPickedUpAfterHours, timeZone, leads, focus, ownerSource, goals } = await goldenFold(goldenFiles())
     for (const fixture of GOLDEN.fixtures) {
       const register = readRegister(fixture.events)
       const rows = [...register.state.tasks.values()].map(task => rowOf(task))
-      const tree = treeOf(withPlan({ tasks: rows, elsewhere: [], now: GOLDEN.generatedAt, notPickedUpAfterHours, timeZone, leads, focus, ownerSource, goals, spend }))
+      const tree = treeOf(withPlan({ tasks: rows, elsewhere: [], now: GOLDEN.generatedAt, notPickedUpAfterHours, timeZone, leads, focus, ownerSource, goals }))
       const lines = rows.map(row => listLine(row, tree)).sort()
       expect({ fixture: fixture.name, lines }).toEqual({ fixture: fixture.name, lines: linesOf(fixture.list) })
       const skipped = skippedText(PATHS, register, readMarks(''))

@@ -4,11 +4,12 @@ import { DEFAULT_FOCUS, DEFAULT_REGISTER, EVENT_VERSION, MARK_VERSION, TimeZone 
 import { GOAL_RECORD_VERSION } from '../hooks/core/register/goals'
 import { lineHash } from '../hooks/line-hash'
 import { treeOf, type PlanTree } from '../hooks/plan-tree'
-import { NO_SPEND } from '../hooks/ranking'
-import type { FileStamp, Files, GoalSource } from '../hooks/source'
+import type { StoredSpend } from '../hooks/core/read/index'
+import type { FileStamp, Files } from '../hooks/source'
 import { NO_TASK_COUNTS } from '../hooks/task-counts'
 import { zoneNamed, type Clock } from '../hooks/zone'
-import type { DrawnSettings, FoldSnapshot, GoalRanks, Snapshot, TaskRow, TaskSpend, TeamLeads, TeamSettings, WaitRow } from '../types'
+import type { DrawnSettings, FoldSnapshot, Snapshot, TaskRow, TeamLeads, TeamSettings, WaitRow } from '../types'
+import { NO_SPEND, type FoldGoals } from './fold-tree'
 import { withPlan } from './served-plan'
 
 export const NOW = Date.UTC(2026, 9, 13, 14, 0)
@@ -27,32 +28,27 @@ export const SNAPSHOT_SETTINGS: DrawnSettings = {
 export const TEAM_SETTINGS: TeamSettings = { ...SNAPSHOT_SETTINGS, requireDecisionCard: DEFAULT_REGISTER.requireDecisionCard }
 /**
  * A fold's team fields when the pane found no team, on an empty register: no team name, no session name, no leads,
- * no work marks, no goals, no spend read, no tasks counted and no plan served.
+ * no work marks, no tasks counted and no plan served.
  */
-export const NO_FOLD_TEAM: Pick<FoldSnapshot, 'team' | 'areaName' | 'leads' | 'work' | 'goals' | 'spend' | 'taskCounts' | 'plan'> = {
+export const NO_FOLD_TEAM: Pick<FoldSnapshot, 'team' | 'areaName' | 'leads' | 'work' | 'taskCounts' | 'plan'> = {
   team: null,
   areaName: null,
   leads: null,
   work: [],
-  goals: {},
-  spend: NO_SPEND,
   taskCounts: NO_TASK_COUNTS,
   plan: null,
 }
 /** A snapshot's team fields when the pane found no team: the fold's, and no cards on the owner or steps, as no plan or steps were served. */
 export const NO_TEAM: Pick<Snapshot, keyof typeof NO_FOLD_TEAM | 'ownerCards' | 'steps'> = { ...NO_FOLD_TEAM, ownerCards: {}, steps: [] }
 
-/** A tree that holds no goals and never moves: a source whose test is not about them. */
-export const NO_TREE_GOALS: GoalSource = { refresh: async () => false, current: {} }
-
 /** The medians of two kinds of task, as teamrig's budget hooks write them: a plain Improvements task and a Roadmap bug. */
-export const LIKE_MEDIANS: TaskSpend['likeMedians'] = [
+export const LIKE_MEDIANS: StoredSpend['likeMedians'] = [
   { workClass: 'Improvements', type: null, pct: 0.5 },
   { workClass: 'Roadmap', type: 'bug', pct: 1.2 },
 ]
 
 /** The tasks' week file (`usage/tasks.week.json`) as teamrig writes it at NOW, holding `spend`. */
-export function tasksWeekText(spend: TaskSpend): string {
+export function tasksWeekText(spend: StoredSpend): string {
   return formatTasksWeek({ at: NOW, spentPct: spend.spentPct, likeMedians: spend.likeMedians })
 }
 
@@ -104,8 +100,8 @@ export function treeAt(
   notPickedUpAfterHours = NOT_PICKED_UP_HOURS,
   timeZone = TimeZone.UTC.name,
   leads: TeamLeads | null = null,
-  goals: GoalRanks = {},
-  spend: TaskSpend = NO_SPEND,
+  goals: FoldGoals = {},
+  spend: StoredSpend = NO_SPEND,
 ): PlanTree {
   return treeOf(withPlan({ tasks, now, notPickedUpAfterHours, timeZone, leads, focus: DEFAULT_FOCUS, ownerSource: DEFAULT_REGISTER.ownerSource, goals, spend }))
 }

@@ -80,7 +80,6 @@ import { pressOfDrawn, pressOfPart, pressOfPiece, runPress, submitFind, typeFind
 import { headOf, headRows, pressOfBar, type HeadButton, type HeadItem, type HeadPart, type HeadPiece, type HeadWords } from './head'
 import { RefFileReader } from './ref-file'
 import { TaskRegisterSource, registerPaths, unlessMissing, type Files, type RegisterPaths } from './source'
-import { TreeGoals } from './tree-goals'
 import { WrapCache, dockLayout, type CardPart, type Drawn } from './layout'
 import { diffKey, noteKey, pieceKey, placeOf, pressesFrom, standInsOf } from './press-keys'
 import { buttonCells } from './pack'
@@ -675,7 +674,7 @@ export const register: Register = on => {
         const { team } = places
         published = new PublishedReader(files, places.dirs.tasksDir)
         const documents = new DocumentSource(
-          new TaskRegisterSource(files, paths, places.settings, team, new TreeGoals(files, paths.goals, team)),
+          new TaskRegisterSource(files, paths, places.settings, team),
           cli,
           { run: (argv, timeoutMs) => run(argv, { cwd: e.cwd, timeoutMs }) },
           published,
