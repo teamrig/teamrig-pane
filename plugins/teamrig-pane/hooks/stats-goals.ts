@@ -6,8 +6,8 @@
 // its state in its colour; a press on a goal's row opens its card under it: its title, its days and parent, each
 // move of its target, its pace and its tasks. Under the goals, the share of the range's done tasks that served none.
 // Pure.
-import type { StatsGoal, StatsGoals, StatsListRow, StatsView } from '../types'
-import { GOAL_PACE_DAYS, type GoalSlip, type GoalState, type TimeZone } from './core/read/index'
+import type { GoalSlip, GoalState, StatsGoal, StatsGoals, StatsListRow, StatsView } from '../types'
+import type { TimeZone } from './core/read/index'
 import { FOLDED_MARK, OPEN_MARK, SEPARATOR, titleRow, type Block, type Row, type Span } from './rows'
 import { dim, HANG, INDENT, noteRow, padded, percent, plural, sectionBlock, title, VIEW } from './stats-parts'
 import type { Tone } from './tone'
@@ -25,6 +25,8 @@ export const BOTH_DAYS_CELLS = 11
 export const TODAY_GLYPH = '│'
 export const DONE_GLYPH = '█'
 export const PLANNED_GLYPH = '░'
+/** The days a goal's pace looks back over: the interface fixes the `stats` document's `pace` as the last two weeks. */
+export const PACE_DAYS = 14
 /** The goal states the section's header names, as `teamrig stats` does on its GOALS line; the others it only counts. */
 const NAMED_STATES: readonly GoalState[] = ['at risk', 'late']
 /** A state's colour in a goal's row; a done goal's state is dim. */
@@ -172,7 +174,7 @@ function taskRow(key: string, row: StatsListRow): Row {
 /** A goal's open card: its title, its days and parent, each move of its target, its pace and its tasks. */
 function cardRows(key: string, goal: StatsGoal, zone: TimeZone): Row[] {
   const parent: Span[] = goal.parent === null ? [] : [SEPARATOR, dim(`parent ${goal.parent}`)]
-  const pace = `pace ${goal.pace.toFixed(1)} a day over ${GOAL_PACE_DAYS} d`
+  const pace = `pace ${goal.pace.toFixed(1)} a day over ${PACE_DAYS} d`
   return [
     cardLine(`${key}:title`, [title(goal.title)]),
     cardLine(`${key}:days`, [dim(`${goal.start} → ${goal.target}`), ...parent]),

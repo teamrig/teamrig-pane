@@ -9,6 +9,7 @@
 // would be drawn as if it had. One team is counted, so the fold's per-team part is that team's `all`. Whether an area
 // stands out is teamrig's own rule (core standingOut), never worked out again here. Pure.
 import type {
+  GoalState,
   StatsArea,
   StatsAreaCell,
   StatsAreaGroup,
@@ -24,7 +25,6 @@ import {
   type AreaGroup,
   type AreaMeasure,
   type AreaStats,
-  type GoalState,
   type HealthLevel,
   type RegisterHealth,
   type Spread,
