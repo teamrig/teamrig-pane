@@ -464,16 +464,56 @@ export type StatsAreaPick = {
 export type StatsListPick = StatsListKind | StatsAreaPick
 
 /**
- * The goals' progress (core register/goal-stats.ts GoalStats), each goal's tasks as slim rows, and the team's day the
- * fold counted them on (`YYYY-MM-DD`), which the Goals section's timeline marks and its late days count from.
+ * The goals' progress as the `stats` document serves it (hooks/stats-document.ts goalsOf), each goal's tasks as slim
+ * rows, and the team's day the fold counted them on (`YYYY-MM-DD`), which the Goals section's timeline marks and its
+ * late days count from.
  */
-export type StatsGoals = Omit<import('../hooks/core/read/index').GoalStats, 'goals'> & { readonly goals: readonly StatsGoal[]; readonly today: string }
+export type StatsGoals = {
+  /** In the order the goals were added. */
+  readonly goals: readonly StatsGoal[]
+  /** Of `doneInRange`, the tasks with no goal tag. */
+  readonly offGoal: number
+  /** The tasks done in the stats range. */
+  readonly doneInRange: number
+  readonly today: string
+}
+
+/** A goal's state as the pane draws it; one a later interface minor adds reads as `at risk` (stats-document.ts stateOf). */
+export type GoalState = 'done' | 'on track' | 'at risk' | 'late'
+
+/** One move of a goal's target: when (an ISO time), by whom, from and to which day, and why. */
+export type GoalSlip = {
+  readonly at: string
+  readonly by: string
+  readonly from: string
+  readonly to: string
+  readonly note: string
+}
 
 /**
- * One goal's progress over its whole history (core register/goal-stats.ts GoalProgress), its tasks as slim rows
- * (hooks/stats-source.ts goalsOf): the active ones p1 first, then by due date, then the done ones, the latest first.
+ * One goal's progress over its whole history as the `stats` document serves it, its tasks as slim rows in the order
+ * served, a dropped one left out.
  */
-export type StatsGoal = Omit<import('../hooks/core/read/index').GoalProgress, 'tasks'> & { readonly rows: readonly StatsListRow[] }
+export type StatsGoal = {
+  readonly tag: string
+  readonly title: string
+  /** The first and the target day of its window, `YYYY-MM-DD`. */
+  readonly start: string
+  readonly target: string
+  readonly parent: string | null
+  readonly slips: readonly GoalSlip[]
+  /** Its tasks done; a dropped task counts for neither this nor `open`. */
+  readonly done: number
+  readonly open: number
+  /** Only the days with a task done, the oldest first. */
+  readonly doneDays: readonly { readonly day: string; readonly done: number }[]
+  /** Tasks done per day over the last two weeks (hooks/stats-goals.ts PACE_DAYS). */
+  readonly pace: number
+  /** The day the open tasks end at that pace; null with no pace, or with none open. */
+  readonly forecast: string | null
+  readonly state: GoalState
+  readonly rows: readonly StatsListRow[]
+}
 
 /**
  * The tasks behind a Health count a tile's press lists (core register/stats.ts StatsTasks): the active ones, those
