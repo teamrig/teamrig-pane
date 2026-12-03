@@ -8,6 +8,7 @@ import { INITIAL_STATE } from '../hooks/pane-state'
 import { MemoryStore } from '../hooks/pane-store'
 import { registerPaths } from '../hooks/source'
 import type { CliRun } from '../hooks/teamrig-cli'
+import { formatLastTyped } from '../hooks/core/sessions/last-typed-format'
 import { parseLastTyped } from '../ui/last-typed'
 import type { RunInit, SpawnInit } from '../ui/processes'
 import { NO_TEAM_FRONT } from '../ui/program'
@@ -44,9 +45,9 @@ const SHOP_EVENTS = [createLine('T9', { at: NOW - 2 * HOUR, by: 'boss', owner: '
 /** Where teamrig's prompt hook writes the last-typed record, under the default kit home. */
 const LAST_TYPED = `${HOME}/.teamrig/last-typed.json`
 
-/** A last-typed record as teamrig writes it (teamrig's src/sessions/last-typed.ts). */
+/** A last-typed record as teamrig writes it, through its own formatter (T5126). */
 function typedLine(team: string, session: string, at: string): string {
-  return JSON.stringify({ v: 1, team, session, tab: 'tab-1', at })
+  return formatLastTyped({ team, session, tab: 'tab-1', at })
 }
 
 type Ran = { readonly argv: readonly string[]; readonly init: RunInit }
@@ -455,6 +456,11 @@ describe('the last-typed record (T5101)', () => {
     expect(parseLastTyped(typedLine('../x', 'po', 'a'))).toBe(null)
     expect(parseLastTyped(typedLine('web', 'Not A Session', 'a'))).toBe(null)
     expect(parseLastTyped('[]')).toBe(null)
+  })
+
+  test("reads every record teamrig's own formatter writes, so a format change reaches it with the core sync (T5126)", () => {
+    const typed = { team: 'web', session: 'po', tab: 'tab-2', at: '2026-12-03T04:00:00.000Z' }
+    expect(parseLastTyped(formatLastTyped(typed))).toEqual(typed)
   })
 })
 
