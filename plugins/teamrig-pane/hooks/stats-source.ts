@@ -7,8 +7,7 @@
 // session or range asked moved. It writes the view only when it changed, reading every POLL_MS (live.ts) and only
 // while the tab shows; a press reads at once (refresh), and one made during a read runs another after it. A run that
 // fails, or a document that cannot be read, draws the numbers last read with why; before any read the view fails.
-import type { StatsChoice, StatsList, StatsListPick, StatsScope, StatsView, TeamFolderFailure } from '../types'
-import type { StatsRange } from './core/read/index'
+import type { StatsChoice, StatsList, StatsListPick, StatsRange, StatsScope, StatsView, TeamFolderFailure } from '../types'
 import { Held } from './held-document'
 import { POLL_MS, type Timer } from './live'
 import { readDocuments, type ReadNarrowing, type ReadPorts } from './read-port'

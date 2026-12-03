@@ -428,27 +428,180 @@ export type StatsChoice =
  */
 export type StatsScope = Exclude<StatsChoice, { readonly kind: 'tree' }>
 
+/** The days a Stats view counts (hooks/stats-terms.ts STATS_RANGES). */
+export type StatsRange = (typeof import('../hooks/stats-terms').STATS_RANGES)[number]
+
+/** A status a day's end counts as active (hooks/stats-terms.ts STATS_ACTIVE_STATUSES). */
+export type ActiveStatus = (typeof import('../hooks/stats-terms').STATS_ACTIVE_STATUSES)[number]
+
+/** The active tasks in each active status. */
+export type ActiveCounts = Readonly<Record<ActiveStatus, number>>
+
+/** Who asked for new work (hooks/stats-terms.ts WORK_SOURCES). */
+export type WorkSource = (typeof import('../hooks/stats-terms').WORK_SOURCES)[number]
+
+/** What a waiting task waits on (hooks/stats-terms.ts WAIT_KINDS). */
+export type WaitKind = (typeof import('../hooks/stats-terms').WAIT_KINDS)[number]
+
+/** A Health tile's or an area cell's level (hooks/stats-terms.ts HEALTH_LEVELS). */
+export type HealthLevel = (typeof import('../hooks/stats-terms').HEALTH_LEVELS)[number]
+
+/** A Bottlenecks measure (hooks/stats-terms.ts AREA_MEASURES). */
+export type AreaMeasure = (typeof import('../hooks/stats-terms').AREA_MEASURES)[number]
+
+/** One day of the range, as the `stats` document serves it. */
+export type StatsDay = {
+  /** `YYYY-MM-DD` on the team's calendar. */
+  readonly day: string
+  readonly opened: number
+  /** Closes from an active status that day: a task reopened and closed again counts at each close. */
+  readonly done: number
+  readonly dropped: number
+  /** The active tasks in each status at the day's end. */
+  readonly active: ActiveCounts
+  /** True when the week sat at its usage limit for part of the day (the `$` mark): its quiet is no slack. */
+  readonly atLimit: boolean
+}
+
+/** Durations in days: their count, the median and the 85th percentile; null with no durations. */
+export type Spread = {
+  readonly count: number
+  readonly median: number | null
+  readonly p85: number | null
+}
+
+/** A team's speed and delays. */
+export type TeamPart = {
+  readonly active: number
+  /** Created to done, over the tasks done in the range. */
+  readonly leadTime: Spread
+  /** First in progress (or verifying) to done, over the tasks done in the range that were ever started. */
+  readonly cycleTime: Spread
+  /** The active tasks past their due date now, and how many of them are p1. */
+  readonly overdue: { readonly count: number; readonly p1: number }
+  /** The tasks done in the range that had a due date, and how many of them were done by it. */
+  readonly due: { readonly total: number; readonly onTime: number }
+}
+
+/** One team's speed and delays, by name. */
+export type TeamStats = TeamPart & { readonly team: string }
+
+/** A count of tasks under a label, as an age or lateness band. */
+export type StatsBand = { readonly label: string; readonly count: number }
+
+/** The tasks created in the range. A task with two goals counts once under each. */
+export type NewWork = {
+  readonly total: number
+  readonly bySource: Readonly<Record<WorkSource, number>>
+  readonly bugs: number
+  /** Most urgent first. */
+  readonly byPriority: readonly { readonly priority: number; readonly count: number }[]
+  /** Most tasks first, then by name. */
+  readonly byGoal: readonly { readonly goal: string; readonly count: number }[]
+  readonly noGoal: number
+}
+
+export type WaitStats = {
+  readonly waiting: number
+  /** The waiting tasks with a reason of each kind: a task waiting on two kinds counts under both. */
+  readonly byKind: Readonly<Record<WaitKind, number>>
+  /** The active tasks waiting, or whose proof waits, on the owner's decision or approval, and the longest such wait. */
+  readonly ownerDecisions: { readonly count: number; readonly oldestDays: number | null }
+}
+
+export type BugStats = {
+  readonly active: number
+  /** Bugs created in the range. */
+  readonly opened: number
+  /** Bugs done in the range. */
+  readonly fixed: number
+}
+
+/** The tasks a session closed done in the range, in one team. */
+export type PersonDone = { readonly team: string; readonly session: string; readonly done: number }
+
+/** The tasks that moved from one team to another on a day (a team split): a team's chart before it lacks them. */
+export type StatsSplit = { readonly day: string; readonly from: string; readonly to: string; readonly tasks: number }
+
 /**
- * teamrig's stats fold less the tasks behind its counts (core register/stats.ts RegisterStats.tasks) and behind each
- * goal (GoalProgress.tasks) and each area's cell (AreaCell.tasks): the view keeps only the list a press opened and
- * each goal's tasks, as slim rows (StatsListRow), never the register's tasks, which are heavy.
+ * teamrig's stats fold as the `stats` document serves it (hooks/stats-document.ts statsOf), less the tasks behind its
+ * counts: the view keeps only the list a press opened and each goal's tasks, as slim rows (StatsListRow).
  */
-export type StatsNumbers = Omit<import('../hooks/core/read/index').RegisterStats, 'tasks' | 'goals' | 'areas'> & {
+export type StatsNumbers = {
+  readonly range: StatsRange
+  readonly days: readonly StatsDay[]
+  /** Tasks created in the range. */
+  readonly opened: number
+  /** Tasks done or dropped now whose close fell in the range: each task once. */
+  readonly closedTasks: number
+  readonly droppedTasks: number
+  /** `opened - closedTasks`: what the backlog grew by. */
+  readonly net: number
+  /** Every close in the range: a task closed twice counts twice. */
+  readonly closes: number
+  /** The net over the last `days` days, whatever the range. */
+  readonly recent: { readonly days: number; readonly net: number }
+  /** The active tasks now. */
+  readonly active: ActiveCounts
+  readonly all: TeamPart
+  /** The team counted: one, since teamrig serves stats a team at a time. */
+  readonly teams: readonly TeamStats[]
+  readonly newWork: NewWork
+  /** The active tasks by age since created. */
+  readonly activeByAge: readonly StatsBand[]
+  /** Tasks done in the range that were never in progress or verifying: the cycle time leaves them out. */
+  readonly neverStarted: number
+  /** The tasks done late in the range by whole days late, rounded up. */
+  readonly lateDays: readonly StatsBand[]
+  /** Tasks whose set due date was changed or cleared in the range. */
+  readonly dueMoved: number
+  readonly waits: WaitStats
+  readonly bugs: BugStats
+  /** Most done first, then by team and session. */
+  readonly people: readonly PersonDone[]
+  /** Oldest first. */
+  readonly splits: readonly StatsSplit[]
   readonly goals: StatsGoals
   readonly areas: StatsAreas
 }
 
-/** An area's cell (core register/area-stats.ts AreaCell) less its tasks: `listed` counts them, for its press. */
-export type StatsAreaCell = Omit<import('../hooks/core/read/index').AreaCell, 'tasks'> & { readonly listed: number }
+/** The Health tiles: each one's level and the numbers its words show. */
+export type StatsHealth = {
+  /** Closed per opened; null when nothing was opened in the range. */
+  readonly closeOpen: { readonly level: HealthLevel; readonly ratio: number | null }
+  readonly backlog: { readonly level: HealthLevel; readonly net: number; readonly active: number }
+  readonly overdue: { readonly level: HealthLevel; readonly count: number; readonly p1: number }
+  readonly ownerDecisions: { readonly level: HealthLevel; readonly count: number; readonly oldestDays: number | null }
+  /** Whole weeks at the recent net; null when the backlog does not shrink. */
+  readonly backlogClears: { readonly level: HealthLevel; readonly weeks: number | null }
+}
 
-/** A team's or session's numbers (core AreaStats), each cell slim, and whether teamrig says it stands out (core standingOut). */
-export type StatsArea = Omit<import('../hooks/core/read/index').AreaStats, 'cells'> & {
-  readonly cells: Readonly<Record<import('../hooks/core/read/index').AreaMeasure, StatsAreaCell>>
+/** An area's cell less its tasks: `listed` counts them, for its press. */
+export type StatsAreaCell = {
+  /** The count now; for `low`, the low-priority share of the area's active tasks in whole percent. */
+  readonly value: number
+  /** The median of the same value at each day-end before today. */
+  readonly usual: number
+  readonly level: HealthLevel
+  readonly listed: number
+}
+
+/** A team's or session's numbers, each cell slim, and whether teamrig says it stands out (core standingOut). */
+export type StatsArea = {
+  readonly team: string
+  /** Null for a whole team, its sessions summed. */
+  readonly session: string | null
+  readonly active: number
+  readonly cells: Readonly<Record<AreaMeasure, StatsAreaCell>>
   readonly standsOut: boolean
 }
 
-/** The areas of one kind held against each other (core AreaGroup), in teamrig's order: most red cells first. */
-export type StatsAreaGroup = Omit<import('../hooks/core/read/index').AreaGroup, 'areas'> & { readonly areas: readonly StatsArea[] }
+/** The areas of one kind held against each other, in teamrig's order (most red cells first), and their medians. */
+export type StatsAreaGroup = {
+  readonly areas: readonly StatsArea[]
+  /** The middle area on each measure and on its active tasks; 0 with no area. */
+  readonly median: Readonly<Record<AreaMeasure | 'active', number>>
+}
 
 /** The Bottlenecks section's numbers (hooks/stats-areas.ts): teams against teams, sessions against sessions. */
 export type StatsAreas = { readonly teams: StatsAreaGroup; readonly sessions: StatsAreaGroup }
@@ -457,7 +610,7 @@ export type StatsAreas = { readonly teams: StatsAreaGroup; readonly sessions: St
 export type StatsAreaPick = {
   readonly team: string
   readonly session: string | null
-  readonly measure: import('../hooks/core/read/index').AreaMeasure
+  readonly measure: AreaMeasure
 }
 
 /** What a Stats list holds: a Health count's tasks, or one area cell's. */
@@ -516,10 +669,10 @@ export type StatsGoal = {
 }
 
 /**
- * The tasks behind a Health count a tile's press lists (core register/stats.ts StatsTasks): the active ones, those
+ * The tasks behind a Health count a tile's press lists (the `stats` document's `behind`): the active ones, those
  * opened or closed in the range, the overdue ones, their p1 part, and those waiting on the owner.
  */
-export type StatsListKind = keyof import('../hooks/core/read/index').StatsTasks
+export type StatsListKind = 'active' | 'opened' | 'closed' | 'overdue' | 'overdueP1' | 'ownerDecisions'
 
 /** One task of a Stats list: the team that holds it now and the fields its row draws. */
 export type StatsListRow = {
@@ -553,10 +706,10 @@ export type StatsView =
   | {
       readonly kind: 'stats'
       readonly scope: StatsScope
-      readonly range: import('../hooks/core/read/index').StatsRange
+      readonly range: StatsRange
       readonly teams: readonly string[]
       readonly stats: StatsNumbers
-      readonly health: import('../hooks/core/read/index').RegisterHealth
+      readonly health: StatsHealth
       readonly list: StatsList | null
       readonly week: import('../hooks/team').TeamWeek | null
       readonly failures: readonly TeamFolderFailure[]
@@ -884,7 +1037,7 @@ export type PaneState = {
   /** What the Stats tab folds: the tree, a team or a session (its scope row's presses pick it). */
   statsScope: StatsChoice
   /** The days the Stats tab folds (its range row's presses pick them). */
-  statsRange: import('../hooks/core/read/index').StatsRange
+  statsRange: StatsRange
   /** The Health count or area cell whose tasks the Stats tab lists in place of its numbers (a press picks it, back clears it); null for the numbers. */
   statsList: StatsListPick | null
   /** The Teams tab row whose [Stats] opened the Stats tab, back's landing; null when the tab shows from its switch. */

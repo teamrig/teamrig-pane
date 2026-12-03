@@ -3,7 +3,8 @@
 // name a press that scopes the tab (but on its own scope), the median row, the line counting the rest, and the line an
 // area a narrow pane draws.
 import { describe, expect, test } from 'claude-code/testing'
-import { readEvents, registerStats, TimeZone, type AreaMeasure, type HealthLevel, type RegisterHealth } from '../hooks/core/read/index'
+import { readEvents, registerStats, TimeZone } from '../hooks/core/read/index'
+import type { AreaMeasure, HealthLevel, StatsHealth } from '../types'
 import type { Row, Span } from '../hooks/rows'
 import { slimAreas } from '../hooks/stats-areas'
 import { BOTTLENECK_ROWS, BOTTLENECKS_KEY, bottlenecksHead, bottlenecksRows } from '../hooks/stats-bottlenecks'
@@ -20,7 +21,7 @@ type Folded = Extract<StatsView, { kind: 'stats' }>
 const EVENTS = readEvents(`${createLine('T1', { at: NOW, by: 'lead', owner: 'api', title: 'Add the route' })}\n`).events
 const { tasks, goals, areas, ...TALLIES } = registerStats({ teams: [{ team: 'acme', lead: 'lead', events: EVENTS }], range: '7d', now: new Date(NOW), zone: TimeZone.UTC, ownerMarker: 'owner' })
 const BASE: StatsNumbers = { ...TALLIES, goals: goalsOf(goals, TimeZone.UTC, TimeZone.UTC.day(new Date(NOW))), areas: slimAreas(areas, () => []).areas }
-const HEALTH: RegisterHealth = {
+const HEALTH: StatsHealth = {
   closeOpen: { level: 'good', ratio: 1 },
   backlog: { level: 'good', net: 0, active: 34 },
   overdue: { level: 'good', count: 0, p1: 0 },

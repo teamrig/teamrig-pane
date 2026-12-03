@@ -11,7 +11,7 @@
 // carry one revision. The one run comes first so a small register, or one unchanged since the revision held, still
 // costs one run, and a teamrig too old to page fails as it did, its refusal named.
 // Runs the CLI only; no model calls.
-import type { StatsRange } from './core/read/index'
+import type { StatsRange } from '../types'
 import { messageOf } from './errors'
 import { readAnswer, type DocumentName, type ReadDocument } from './read-document'
 import { shownText } from './shown-text'
