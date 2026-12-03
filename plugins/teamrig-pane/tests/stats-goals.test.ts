@@ -3,7 +3,8 @@
 // room; each state's words and colour; a goal's card in the team's zone; the off-goal line; and its place as the tab's
 // last section.
 import { describe, expect, test } from 'claude-code/testing'
-import { readEvents, registerStats, TimeZone, type RegisterHealth } from '../hooks/core/read/index'
+import { readEvents, registerStats, TimeZone } from '../hooks/core/read/index'
+import type { StatsHealth } from '../types'
 import type { Block, Row, Span } from '../hooks/rows'
 import { slimAreas } from '../hooks/stats-areas'
 import { BOTH_DAYS_CELLS, GOALS_KEY, goalBlocks, MIN_TIMELINE_CELLS, OFF_GOAL_KEY, offGoalWords, timeline } from '../hooks/stats-goals'
@@ -21,7 +22,7 @@ const TODAY = '2026-10-13'
 const EVENTS = readEvents(`${createLine('T1', { at: NOW, by: 'lead', owner: 'api', title: 'Add the route' })}\n`).events
 /** teamrig's fold of a one-task register less its tasks and goals: the fields the section does not read. */
 const { tasks, goals, areas, ...TALLIES } = registerStats({ teams: [{ team: 'acme', lead: 'lead', events: EVENTS }], range: '7d', now: new Date(NOW), zone: TimeZone.UTC, ownerMarker: 'owner' })
-const HEALTH: RegisterHealth = {
+const HEALTH: StatsHealth = {
   closeOpen: { level: 'good', ratio: 1 },
   backlog: { level: 'good', net: 0, active: 1 },
   overdue: { level: 'good', count: 0, p1: 0 },

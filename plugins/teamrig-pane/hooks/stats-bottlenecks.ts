@@ -5,10 +5,10 @@
 // lists them, an area's name a press that scopes the tab to it. BOTTLENECK_ROWS areas a group, a dim median row and a
 // line counting the rest; a pane too narrow for the table draws a line an area. It stands alone so a later redesign of
 // the tab can move it. Pure.
-import type { StatsArea, StatsAreaCell, StatsAreaGroup, StatsChoice, StatsView } from '../types'
-import { AREA_MEASURE_LABELS, AREA_MEASURES, type AreaMeasure, type HealthLevel } from './core/read/index'
+import type { AreaMeasure, HealthLevel, StatsArea, StatsAreaCell, StatsAreaGroup, StatsChoice, StatsView } from '../types'
 import { SEPARATOR, type Row, type Span } from './rows'
 import { dim, HANG, INDENT, noteRow, padded, plural, title, VIEW } from './stats-parts'
+import { AREA_MEASURE_LABELS, AREA_MEASURES } from './stats-terms'
 import { cells } from './width'
 
 export const BOTTLENECKS_KEY = `${VIEW}:bottlenecks`

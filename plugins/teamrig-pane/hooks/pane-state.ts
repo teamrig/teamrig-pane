@@ -19,12 +19,13 @@ import type {
   Snapshot,
   StatsChoice,
   StatsListPick,
+  StatsRange,
   StatsView,
   TeamView,
 } from '../types'
 import { AT_TOP } from './body-scroll'
 import { EMPTY_CHANGES, NOTHING_KNOWN } from './changes'
-import { DEFAULT_FOCUS, DEFAULT_REGISTER, TimeZone, type StatsRange } from './core/read/index'
+import { DEFAULT_FOCUS, DEFAULT_REGISTER, TimeZone } from './core/read/index'
 import { NO_DIFFS } from './diff'
 import { FIRST_FIELD, NO_LANDINGS } from './find-field'
 import { AT_LIST } from './nav'

@@ -2,7 +2,7 @@
 // after Flow): the indents, a section's foldable header, a note row, the dim and bold spans, and the words for a
 // number, a share, a duration and a range. Pure.
 import { joined } from './card'
-import type { StatsRange } from './core/read/index'
+import type { StatsRange } from '../types'
 import { FOLDED_MARK, OPEN_MARK, type Block, type Row, type Span } from './rows'
 import { cells } from './width'
 

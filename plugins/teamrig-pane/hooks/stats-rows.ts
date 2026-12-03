@@ -13,25 +13,29 @@
 // out of them, as only the tree's are whole before it. After Flow the Bottlenecks, New work, Speed, Delays, Waits, Bugs
 // and People sections (stats-sections.ts, T1859, T1866), then the Goals section (stats-goals.ts, T1420), each closed by default. A team
 // folder the last read could not read is a WARN line. Pure.
-import type { StatsAreaPick, StatsList, StatsListKind, StatsListRow, StatsNumbers, StatsScope, StatsView } from '../types'
-import {
-  AREA_MEASURE_LABELS,
-  AREA_THRESHOLDS,
-  priorityText,
-  STATS_RANGES,
-  type ActiveStatus,
-  type AreaMeasure,
-  type HealthLevel,
-  type RegisterHealth,
-  type StatsDay,
-  type StatsRange,
-} from './core/read/index'
+import type {
+  ActiveStatus,
+  AreaMeasure,
+  HealthLevel,
+  StatsAreaPick,
+  StatsDay,
+  StatsHealth,
+  StatsList,
+  StatsListKind,
+  StatsListRow,
+  StatsNumbers,
+  StatsRange,
+  StatsScope,
+  StatsView,
+} from '../types'
+import { priorityText } from './core/read/index'
 import { storedDueWords } from './meta'
 import { indentOf, META_LINES, SEPARATOR, single, TITLE_LINES, titleRow, type Block, type Row, type Span, type StatsPress } from './rows'
 import { activeChart, bar, BURN_GLYPH, burnUpChart, FLOW_GLYPH, flowChart, type BurnSeries, type Chart, type LineSeries } from './stats-chart'
 import { goalBlocks } from './stats-goals'
 import { daysText, HANG, INDENT, rangeLabel, sectionBlock, signed, VIEW } from './stats-parts'
 import { sectionBlocks } from './stats-sections'
+import { AREA_MEASURE_LABELS, LONG_WAIT_DAYS, STATS_RANGES } from './stats-terms'
 import type { TeamWeek } from './team'
 import { failureBlock, weekPct } from './team-rows'
 import type { Tone } from './tone'
@@ -167,7 +171,7 @@ function weekTile(week: TeamWeek): Tile {
  * its own that lists them. The core's backlog forecast (`backlog clears`) is left out: it has no tasks to list, and
  * `teamrig stats` still prints it.
  */
-function healthTiles(health: RegisterHealth, stats: StatsNumbers, week: TeamWeek | null): Tile[] {
+function healthTiles(health: StatsHealth, stats: StatsNumbers, week: TeamWeek | null): Tile[] {
   const { closeOpen, backlog, overdue, ownerDecisions } = health
   const opened = stats.opened > 0 ? [COMMA, countPart(`${stats.opened} opened`, stats.opened, 'opened')] : []
   const closes = [plain(closeOpen.ratio === null ? 'none opened' : closeOpen.ratio.toFixed(2)), COMMA, countPart(`${stats.closedTasks} closed`, stats.closedTasks, 'closed'), ...opened]
@@ -358,7 +362,7 @@ const AREA_WORDS: Readonly<Record<AreaMeasure, { readonly lead: string; readonly
   p1: { lead: 'The active p1 tasks', tail: '' },
   p1Late: { lead: 'The active p1 tasks', tail: ' past their due date' },
   low: { lead: 'The active p3-and-lower tasks', tail: '' },
-  waits: { lead: 'The tasks', tail: ` waiting over ${AREA_THRESHOLDS.waitDays} days` },
+  waits: { lead: 'The tasks', tail: ` waiting over ${LONG_WAIT_DAYS} days` },
 }
 
 /** The line over an area cell's list: what it holds in that area, and its order. */

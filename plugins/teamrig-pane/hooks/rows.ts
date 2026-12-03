@@ -5,10 +5,9 @@
 // the pane costs, so a block is one Text (its unstyled spans plain strings, a task's inside the Button that
 // opens its card), never a box per row, and inline the rows are capped. An open task's card (card.ts) takes
 // its meta line's place as a second Text under the Button, outside it, so the card's links take their own press.
-import type { BarStatus, ExpandedTasks, LogRead, MeetingPress, OwnerActPress, RefFile, SessionPress, Snapshot, StatsChoice, StatsListPick, TaskRow, TaskStatus, ViewMode } from '../types'
+import type { BarStatus, ExpandedTasks, LogRead, MeetingPress, OwnerActPress, RefFile, SessionPress, Snapshot, StatsChoice, StatsListPick, StatsRange, TaskRow, TaskStatus, ViewMode } from '../types'
 import { actRows, type CardActs } from './act-rows'
 import { cardRows, GUIDE } from './card'
-import type { StatsRange } from './core/read/index'
 import { teamSessions } from './leads'
 import { metaParts, whenWords } from './meta'
 import { treeOf, type PlanTree } from './plan-tree'

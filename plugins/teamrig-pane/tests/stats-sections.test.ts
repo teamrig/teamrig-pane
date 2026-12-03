@@ -3,7 +3,8 @@
 // presses that list overdue tasks and owner decisions, the People rows and their scope presses), every bar inside the
 // pane's width, and the largest-remainder share of a bar's cells.
 import { describe, expect, test } from 'claude-code/testing'
-import { readEvents, registerStats, TimeZone, type RegisterHealth, type TeamPart, type TeamStats } from '../hooks/core/read/index'
+import { readEvents, registerStats, TimeZone } from '../hooks/core/read/index'
+import type { StatsHealth, TeamPart, TeamStats } from '../types'
 import type { Block, Row, Span } from '../hooks/rows'
 import { bar } from '../hooks/stats-chart'
 import { slimAreas } from '../hooks/stats-areas'
@@ -24,7 +25,7 @@ const EVENTS = readEvents(`${createLine('T1', { at: NOW, by: 'lead', owner: 'api
 const { tasks, goals, areas, ...TALLIES } = registerStats({ teams: [{ team: 'acme', lead: 'lead', events: EVENTS }], range: '7d', now: new Date(NOW), zone: TimeZone.UTC, ownerMarker: 'owner' })
 const BASE: StatsNumbers = { ...TALLIES, goals: goalsOf(goals, TimeZone.UTC, TimeZone.UTC.day(new Date(NOW))), areas: slimAreas(areas, () => []).areas }
 /** The Health tiles' levels, which no section reads. */
-const HEALTH: RegisterHealth = {
+const HEALTH: StatsHealth = {
   closeOpen: { level: 'good', ratio: 1 },
   backlog: { level: 'good', net: 0, active: 34 },
   overdue: { level: 'bad', count: 6, p1: 2 },

@@ -5,7 +5,8 @@
 // its days into the width it gets: MIN_DAY_CELLS to MAX_DAY_CELLS columns a day while they fit, past that the days in
 // even buckets of MIN_DAY_CELLS columns, each drawn at its last day's end. The burn-up and the flow leave each point's
 // last column blank, so two days' bars never touch; the active line runs through it.
-import { STATS_ACTIVE_STATUSES, type ActiveCounts, type ActiveStatus, type StatsDay } from './core/read/index'
+import type { ActiveCounts, ActiveStatus, StatsDay } from '../types'
+import { STATS_ACTIVE_STATUSES } from './stats-terms'
 
 /** A run of a chart row's cells in one series' look; `series` null for cells no series fills, drawn blank. */
 export type ChartRun<S extends string> = { readonly text: string; readonly series: S | null }

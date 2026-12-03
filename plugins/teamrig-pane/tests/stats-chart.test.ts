@@ -1,7 +1,7 @@
 // The Stats tab's text charts (hooks/stats-chart.ts): the active-tasks line in box strokes, the burn-up whose gap is the
 // backlog, the cumulative flow stacked by status, bars in eighths, and how a chart fits its days into the width it gets.
 import { describe, expect, test } from 'claude-code/testing'
-import type { ActiveCounts, StatsDay } from '../hooks/core/read/index'
+import type { ActiveCounts, StatsDay } from '../types'
 import { activeChart, bar, burnUpChart, fitPoints, flowChart, type Chart, type ChartPoint } from '../hooks/stats-chart'
 import { cells } from '../hooks/width'
 

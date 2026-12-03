@@ -9,29 +9,27 @@
 // would be drawn as if it had. One team is counted, so the fold's per-team part is that team's `all`. Whether an area
 // stands out is teamrig's own rule (core standingOut), never worked out again here. Pure.
 import type {
+  AreaMeasure,
   GoalState,
+  HealthLevel,
+  Spread,
   StatsArea,
   StatsAreaCell,
   StatsAreaGroup,
+  StatsBand,
+  StatsDay,
   StatsGoal,
   StatsGoals,
+  StatsHealth,
   StatsListKind,
   StatsListRow,
   StatsNumbers,
+  StatsRange,
   TaskStatus,
+  TeamPart,
 } from '../types'
-import {
-  standingOut,
-  type AreaGroup,
-  type AreaMeasure,
-  type AreaStats,
-  type HealthLevel,
-  type RegisterHealth,
-  type Spread,
-  type StatsDay,
-  type StatsRange,
-  type TeamPart,
-} from './core/read/index'
+// Only teamrig's standing-out rule and the shape it reads come from the core copy, till the document serves the mark.
+import { standingOut, type AreaGroup, type AreaStats } from './core/read/index'
 import { BY_ID, Fields, isList, leftOutLine, listOf, type BodyRead } from './document-fields'
 import type { ReadDocument } from './read-document'
 import { areaListKey, type AreaLists } from './stats-areas'
@@ -49,7 +47,7 @@ export type StatsRead = {
   /** The session the numbers were narrowed to; null for the whole team's. */
   readonly session: string | null
   readonly stats: StatsNumbers
-  readonly health: RegisterHealth
+  readonly health: StatsHealth
   readonly lists: StatsLists
   readonly areaLists: AreaLists
 }
@@ -122,7 +120,7 @@ function allOf(all: Fields): TeamPart {
   }
 }
 
-function bandOf(band: Fields): { readonly label: string; readonly count: number } {
+function bandOf(band: Fields): StatsBand {
   return { label: band.text('label'), count: band.number('count') }
 }
 
@@ -148,7 +146,7 @@ function waitsOf(waits: Fields): StatsNumbers['waits'] {
   }
 }
 
-function healthOf(health: Fields): RegisterHealth {
+function healthOf(health: Fields): StatsHealth {
   const closeOpen = health.part('closeOpen')
   const backlog = health.part('backlog')
   const overdue = health.part('overdue')

@@ -3,7 +3,8 @@
 // section's header and fold, its day rows, charts, limit and split marks, the WARN lines of unread team folders, and
 // the notes when no numbers show.
 import { describe, expect, test } from 'claude-code/testing'
-import { readEvents, registerStats, TimeZone, type ActiveCounts, type RegisterHealth, type StatsDay } from '../hooks/core/read/index'
+import { readEvents, registerStats, TimeZone } from '../hooks/core/read/index'
+import type { ActiveCounts, StatsDay, StatsHealth } from '../types'
 import type { Block, Row, Span } from '../hooks/rows'
 import { activeChart, bar } from '../hooks/stats-chart'
 import { GOALS_KEY } from '../hooks/stats-goals'
@@ -27,7 +28,7 @@ const EVENTS = readEvents(LINES.map(line => `${line}\n`).join('')).events
 const { tasks, goals, areas, ...TALLIES } = registerStats({ teams: [{ team: 'acme', lead: 'lead', events: EVENTS }], range: '7d', now: new Date(NOW), zone: TimeZone.UTC, ownerMarker: 'owner' })
 const BASE: StatsNumbers = { ...TALLIES, goals: goalsOf(goals, TimeZone.UTC, TimeZone.UTC.day(new Date(NOW))), areas: slimAreas(areas, () => []).areas }
 /** The design's Health of 10-31: four red, one amber. */
-const HEALTH: RegisterHealth = {
+const HEALTH: StatsHealth = {
   closeOpen: { level: 'bad', ratio: 0.79 },
   backlog: { level: 'bad', net: 112, active: 596 },
   overdue: { level: 'bad', count: 93, p1: 21 },
@@ -189,7 +190,7 @@ describe('statsBlocks: Health', () => {
   })
 
   test('words a ratio with nothing opened and an owner queue with no age', () => {
-    const health: RegisterHealth = {
+    const health: StatsHealth = {
       ...HEALTH,
       closeOpen: { level: 'good', ratio: null },
       ownerDecisions: { level: 'good', count: 0, oldestDays: null },
@@ -200,7 +201,7 @@ describe('statsBlocks: Health', () => {
 
   test("leaves out the core's backlog forecast, one that clears as well as one that never does, as it has no tasks to list", () => {
     for (const weeks of [null, 1, 6]) {
-      const health: RegisterHealth = { ...HEALTH, backlogClears: { level: weeks === null ? 'bad' : 'good', weeks } }
+      const health: StatsHealth = { ...HEALTH, backlogClears: { level: weeks === null ? 'bad' : 'good', weeks } }
       const lines = blockOf(statsBlocks(viewOf({ health }), [], NARROW, OWN), 'stats:health').rows.map(lineOf)
       expect(lines.filter(line => line.includes('clears'))).toEqual([])
     }
@@ -236,7 +237,7 @@ describe('statsBlocks: Health', () => {
   })
 
   test('draws a count of none as plain words and leaves out an opened count of none, as no task is behind it', () => {
-    const health: RegisterHealth = { ...HEALTH, overdue: { level: 'good', count: 0, p1: 0 }, ownerDecisions: { level: 'good', count: 0, oldestDays: null } }
+    const health: StatsHealth = { ...HEALTH, overdue: { level: 'good', count: 0, p1: 0 }, ownerDecisions: { level: 'good', count: 0, oldestDays: null } }
     const view = viewOf({ health, stats: { ...BASE, opened: 0, closedTasks: 0 } })
     expect(tileOf(view, 'close/open').value).toBe('0.79, 0 closed')
     expect(tileOf(view, 'overdue').value).toBe('0, p1 0')

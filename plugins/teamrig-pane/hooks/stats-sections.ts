@@ -8,13 +8,14 @@
 // Bugs: the bugs opened and fixed as bars on one scale, their share of new work and the dropped share of the closes.
 // People: the sessions that closed the most tasks done, PEOPLE_ROWS of them, each name a press that scopes the tab to
 // that session. Every number is teamrig's stats fold of the scope and range (stats-source.ts). Pure.
-import type { StatsListKind, StatsView } from '../types'
+import type { PersonDone, Spread, StatsBand, StatsListKind, StatsRange, StatsView, TeamStats, WaitKind, WorkSource } from '../types'
 import { joined } from './card'
-import { priorityText, WAIT_KINDS, WORK_SOURCES, type Band, type PersonDone, type Spread, type StatsRange, type TeamStats, type WaitKind, type WorkSource } from './core/read/index'
+import { priorityText } from './core/read/index'
 import { SEPARATOR, type Block, type Row, type Span } from './rows'
 import { BOTTLENECKS_KEY, bottlenecksHead, bottlenecksRows } from './stats-bottlenecks'
 import { bar } from './stats-chart'
 import { daysText, dim, INDENT, noteRow, padded, percent, plural, rangeLabel, sectionBlock, title, VIEW } from './stats-parts'
+import { WAIT_KINDS, WORK_SOURCES } from './stats-terms'
 import { cells } from './width'
 
 export const NEW_KEY = `${VIEW}:new`
@@ -102,7 +103,7 @@ function countBar(value: number, top: number, width: number, look: Look): Span[]
 }
 
 /** Each band's label and count: `<2 d 117 · 2-7 d 174`. */
-function bandSpans(bands: readonly Band[]): Span[] {
+function bandSpans(bands: readonly StatsBand[]): Span[] {
   return joined(bands.map((band): Span => ({ text: `${band.label} ${band.count}` })))
 }
 
