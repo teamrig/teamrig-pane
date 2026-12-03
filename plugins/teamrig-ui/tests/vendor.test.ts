@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
-import { codeOf, CORE_FILES, headerOf, importsOf, parsePin, pinText, planSync, reachedModules, READ_ENTRY, resolveImport, unreachedFiles, vendoredText } from '../scripts/vendor'
+import { codeOf, CORE_FILES, headerOf, importsOf, parsePin, pinText, planSync, reachedModules, READ_ENTRIES, READ_ENTRY, resolveImport, unreachedFiles, vendoredText } from '../scripts/vendor'
+
+const LAST_TYPED_ENTRY = 'sessions/last-typed-format.ts'
 
 const SHA = '0123456789abcdef0123456789abcdef01234567'
 
@@ -75,6 +77,8 @@ describe('vendor', () => {
 
   test('names the read entry and every module once, each a path under src/', async () => {
     expect(CORE_FILES[0]).toBe(READ_ENTRY)
+    expect(READ_ENTRIES).toEqual([READ_ENTRY, LAST_TYPED_ENTRY])
+    expect(READ_ENTRIES.every(path => CORE_FILES.includes(path))).toBe(true)
     expect(new Set(CORE_FILES).size).toBe(CORE_FILES.length)
     expect(CORE_FILES.every(path => /^([a-z-]+\/)+[a-z-]+\.ts$/.test(path))).toBe(true)
   })
@@ -85,7 +89,18 @@ describe('vendor', () => {
     expect(unreachedFiles(sources)).toEqual([])
     sources.set(READ_ENTRY, "export { a } from '../register/fold.ts';\n")
     sources.set('register/fold.ts', "import { b } from './model.ts';\nimport { c } from './fold.ts';\n")
-    expect(unreachedFiles(sources)).toEqual(CORE_FILES.filter(path => ![READ_ENTRY, 'register/fold.ts', 'register/model.ts'].includes(path)))
+    expect(unreachedFiles(sources)).toEqual(CORE_FILES.filter(path => ![READ_ENTRY, LAST_TYPED_ENTRY, 'register/fold.ts', 'register/model.ts'].includes(path)))
+  })
+
+  test('keeps a module only the last-typed entry reaches (T5126)', async () => {
+    const sources = new Map<string, string>(CORE_FILES.map(path => [path, '']))
+    sources.set(READ_ENTRY, "export { a } from '../register/fold.ts';\n")
+    sources.set(LAST_TYPED_ENTRY, "import { parseObject } from '../core/jsonl.ts';\nimport { stringField } from '../core/guards.ts';\n")
+    const unreached = unreachedFiles(sources)
+    expect(unreached.includes('core/jsonl.ts')).toBe(false)
+    expect(unreached.includes('core/guards.ts')).toBe(false)
+    expect(unreached.includes(LAST_TYPED_ENTRY)).toBe(false)
+    expect(unreached.includes('core/zone.ts')).toBe(true)
   })
 
   test('walks the read entry and what it reaches once each, a missing module as empty, never past src/', async () => {
@@ -93,6 +108,7 @@ describe('vendor', () => {
       [READ_ENTRY, "export * from '../register/fold.ts';\nexport { gone } from '../register/gone.ts';\nimport 'node:fs';\n"],
       ['register/fold.ts', "import { a } from './model.ts';\nimport { b } from '../read/index.ts';\nimport { c } from '../../outside.ts';\n"],
       ['register/model.ts', 'export const A = 1;\n'],
+      [LAST_TYPED_ENTRY, "import { A } from '../register/model.ts';\n"],
       ['config/types.ts', 'not reached'],
     ])
     const asked: string[] = []
@@ -105,8 +121,9 @@ describe('vendor', () => {
       ['register/fold.ts', sources.get('register/fold.ts')],
       ['register/gone.ts', ''],
       ['register/model.ts', 'export const A = 1;\n'],
+      [LAST_TYPED_ENTRY, sources.get(LAST_TYPED_ENTRY)],
     ])
-    expect(asked.length).toBe(4)
+    expect(asked.length).toBe(5)
   })
 
   test('a sync writes only the missing and changed copies, and names every file it does not write', async () => {
