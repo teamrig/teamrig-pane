@@ -3,11 +3,18 @@
 // exactly as teamrig does and never keeps a reader of its own that a format change can outgrow.
 // Pure: sync-core.ts does the git and file work.
 
-/** The module the pane imports; every other copy is only what it reaches. */
+/** The module the pane reads the register through. */
 export const READ_ENTRY = 'read/index.ts'
 
 /**
- * teamrig's read entry and every module it reaches, by their path under teamrig's `src/`; hooks/core
+ * The modules the pane imports, the read entry first; every other copy is only what they reach. The
+ * last-typed record's format is one of them: the pane reads that file next to the session log, and a
+ * parser of its own would outgrow teamrig's at its next format change (T5126).
+ */
+export const READ_ENTRIES: readonly string[] = [READ_ENTRY, 'sessions/last-typed-format.ts']
+
+/**
+ * teamrig's read entries and every module they reach, by their path under teamrig's `src/`; hooks/core
  * holds each at the same path. Listed, not discovered: a new import in teamrig fails the sync until it
  * is added here, so nothing reaches the installed pane unreviewed.
  */
@@ -116,6 +123,7 @@ export const CORE_FILES: readonly string[] = [
   'register/wip.ts',
   'rules/keys.ts',
   'secret-guard/glob.ts',
+  'sessions/last-typed-format.ts',
   'sessions/log.ts',
   'sync/map.ts',
   'sync/plan.ts',
@@ -253,12 +261,12 @@ export function vendoredText(path: string, source: string): Vendored {
 }
 
 /**
- * The read entry and every module it reaches, by path under `src/`, each with its source as `read` gives it;
+ * The read entries and every module they reach, by path under `src/`, each with its source as `read` gives it;
  * a module `read` has no source for (undefined) reaches nothing and is held as ''.
  */
 export function reachedModules(read: (path: string) => string | undefined): Map<string, string> {
   const reached = new Map<string, string>()
-  const queue = [READ_ENTRY]
+  const queue = [...READ_ENTRIES]
   for (let path = queue.pop(); path !== undefined; path = queue.pop()) {
     if (reached.has(path)) continue
     const source = read(path) ?? ''
@@ -271,7 +279,7 @@ export function reachedModules(read: (path: string) => string | undefined): Map<
   return reached
 }
 
-/** The CORE_FILES the read entry no longer reaches through `sources` (teamrig's modules by path), so a dropped import drops its copy too. */
+/** The CORE_FILES the read entries no longer reach through `sources` (teamrig's modules by path), so a dropped import drops its copy too. */
 export function unreachedFiles(sources: ReadonlyMap<string, string>): string[] {
   const reached = reachedModules(path => sources.get(path))
   return CORE_FILES.filter(path => !reached.has(path))
