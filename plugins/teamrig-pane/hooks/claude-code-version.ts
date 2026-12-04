@@ -4,7 +4,8 @@
 import type { SessionVersion } from 'claude-code'
 import type { Version } from '../types'
 import { messageOf } from './errors'
-import { PLUGIN, isOlder, parseVersion, versionText, type RequirementCheck } from './requirements'
+import { PLUGIN } from './identity'
+import { isOlder, parseVersion, versionText, type RequirementCheck } from './requirements'
 
 /**
  * The oldest Claude Code the pane runs on: 2.1.295 added strings and `Text` as the children of a mod's

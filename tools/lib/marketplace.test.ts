@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isRecord } from './guards.ts';
 import { MARKETPLACE, readCatalog } from './marketplace.ts';
+import { PLUGIN } from '../../plugins/teamrig-pane/hooks/identity.ts';
 
 describe('the marketplace catalog this repo ships', () => {
   const text = readFileSync(new URL(`../../${MARKETPLACE}`, import.meta.url), 'utf8');
@@ -22,6 +23,11 @@ describe('the marketplace catalog this repo ships', () => {
       path: 'plugins/teamrig-pane',
       ref: 'release',
     });
+  });
+
+  it('names the plugin as its hooks name themselves: the dock, the command and its lines', () => {
+    const manifest: unknown = JSON.parse(readFileSync(new URL('../../plugins/teamrig-pane/.claude-plugin/plugin.json', import.meta.url), 'utf8'));
+    assert.equal(isRecord(manifest) ? manifest['name'] : undefined, PLUGIN);
   });
 });
 

@@ -4,9 +4,10 @@
 import type { CommandPresentation } from 'claude-code'
 import type { ViewMode } from '../types'
 import type { KeysWords } from './find-field'
+import { PLUGIN } from './identity'
 
 /** The slash command the pane registers, kept apart from /teamrig, which the teamrig plugin itself uses. */
-export const COMMAND = 'teamrig-pane'
+export const COMMAND = PLUGIN
 
 /** What the command takes; `<session>` is a session's id or name. */
 export const ARGUMENT_HINT = '[mine | all | auto | <session>]'

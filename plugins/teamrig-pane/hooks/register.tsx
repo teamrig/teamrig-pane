@@ -46,6 +46,7 @@ import type {
 import { claudeCodeCheck, claudeCodeOldLine } from './claude-code-version'
 import { ARGUMENT_HINT, COMMAND, inlineReason, KEYS_WORDS, parsePaneArgs, TIE_HINT } from './command'
 import { bounded } from './bounded-run'
+import { PLUGIN } from './identity'
 import { NO_FEED } from './change-feed'
 import { DocumentSource } from './document-source'
 import { PublishedReader } from './published-documents'
@@ -136,7 +137,7 @@ import { treeOf } from './plan-tree'
 import { clockOf, machineZoneOf, zoneNamed } from './zone'
 import { FIRST_MEMO, landedOn, type KeysAt } from './find-field'
 
-const PANE = 'teamrig-pane'
+const PANE = PLUGIN
 /** The dock width it asks for: an id, priority, due and a 40-column title line, inside the padding. */
 const DOCK_COLUMNS = 58
 /** Columns of space between the pane's frame and its text, each side. */
