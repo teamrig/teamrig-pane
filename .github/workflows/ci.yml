@@ -164,6 +164,15 @@ jobs:
         run: |
           node -e "require('node:fs').mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true })"
           claude plugin test plugins/teamrig-ui
+      # The rename (teamrig-pane to teamrig-ui) on this OS: an old install updates onto the copy and the new name
+      # installs beside it, in the probe's own scratch config. It gets the package's binary by path, since the npm
+      # shim on Windows is a .cmd, which node starts only through a shell.
+      - name: rename probe
+        if: matrix.node == 24
+        shell: bash
+        run: |
+          package="$(npm root --global)/@anthropic-ai/claude-code"
+          npm run rename-probe -- -- "$package/$(node -p "require(process.argv[1]).bin.claude" "$package/package.json")"
 
   summary:
     name: every check passed
