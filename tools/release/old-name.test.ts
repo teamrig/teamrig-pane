@@ -8,7 +8,7 @@ function pluginFiles(): Map<string, string> {
     ['.claude-plugin/plugin.json', '{\n  "name": "teamrig-ui",\n  "version": "1.2.3"\n}\n'],
     ['.gitattributes', 'hooks/core/*.ts text eol=lf\n'],
     ['README.md', '# teamrig-ui\n'],
-    ['hooks/identity.ts', "export const PLUGIN = 'teamrig-ui'\n"],
+    ['hooks/identity.ts', "export const PLUGIN = 'teamrig-ui'\nexport const SUCCESSOR: string | null = null\n"],
     ['hooks/register.tsx', "atom({ plugin: 'teamrig-ui', key: 'a' })\natom({ plugin: 'teamrig-ui', key: 'b' })\nupdate teamrig-ui\n"],
     ['hooks/core/read.ts', 'export const x = 1\n'],
     ['skills/teamrig-ui-guide/SKILL.md', 'the teamrig-ui guide\n'],
@@ -62,7 +62,7 @@ describe('copyOf', () => {
   it('writes the old name where the plugin names itself, and copies every other runtime file as is', () => {
     const copy = copyOf(pluginFiles());
     assert.equal(copy.get('.claude-plugin/plugin.json'), '{\n  "name": "teamrig-pane",\n  "version": "1.2.3"\n}\n');
-    assert.equal(copy.get('hooks/identity.ts'), "export const PLUGIN = 'teamrig-pane'\n");
+    assert.equal(copy.get('hooks/identity.ts'), "export const PLUGIN = 'teamrig-pane'\nexport const SUCCESSOR: string | null = 'teamrig-ui'\n");
     assert.equal(copy.get('hooks/register.tsx'), "atom({ plugin: 'teamrig-pane', key: 'a' })\natom({ plugin: 'teamrig-pane', key: 'b' })\nupdate teamrig-ui\n");
     assert.equal(copy.get('types/index.d.ts'), "interface PluginState {\n  'teamrig-pane': { size: number }\n}\n");
     assert.equal(copy.get('skills/teamrig-ui-guide/SKILL.md'), 'the teamrig-ui guide\n');
@@ -76,8 +76,14 @@ describe('copyOf', () => {
     assert.throws(() => copyOf(files), new RegExp(`${SOURCE_DIR}/hooks/identity\\.ts is missing, or not in COPIED`));
   });
 
-  it('rewrites the manifest, identity, atoms and typed state, one rule each', () => {
-    assert.deepEqual(REWRITES.map((rewrite) => rewrite.file), ['.claude-plugin/plugin.json', 'hooks/identity.ts', 'hooks/register.tsx', 'types/index.d.ts']);
+  it('rewrites the manifest, identity name and successor, atoms and typed state, one rule each', () => {
+    assert.deepEqual(REWRITES.map((rewrite) => rewrite.file), [
+      '.claude-plugin/plugin.json',
+      'hooks/identity.ts',
+      'hooks/identity.ts',
+      'hooks/register.tsx',
+      'types/index.d.ts',
+    ]);
   });
 });
 

@@ -46,7 +46,8 @@ import type {
 import { claudeCodeCheck, claudeCodeOldLine } from './claude-code-version'
 import { ARGUMENT_HINT, COMMAND, inlineReason, KEYS_WORDS, parsePaneArgs, TIE_HINT } from './command'
 import { bounded } from './bounded-run'
-import { PLUGIN } from './identity'
+import { PLUGIN, SUCCESSOR } from './identity'
+import { standDown } from './successor'
 import { NO_FEED } from './change-feed'
 import { DocumentSource } from './document-source'
 import { PublishedReader } from './published-documents'
@@ -130,7 +131,7 @@ import { NoteHold } from './note-hold'
 import { SessionActs } from './session-acts'
 import { LiveReplies, scopeOf } from './replies-source'
 import { LiveStats } from './stats-source'
-import { CliHolder, findTeamrigCli } from './teamrig-cli'
+import { CliHolder, findTeamrigCli, type CliFiles } from './teamrig-cli'
 import { themeOf } from './theme'
 import { currentPlace } from './nav'
 import { treeOf } from './plan-tree'
@@ -151,6 +152,8 @@ const HEADER_MAX_SHARE = 0.5
 const MINIMIZED = `minimized to its strip: a press on it, or /${COMMAND}, opens it again`
 /** How long one git run may take before it is killed and the repo shows the failure. */
 const GIT_TIMEOUT_MS = 10_000
+/** How long the stand-down toast stays: long enough to read and copy its uninstall command. */
+const STAND_DOWN_TOAST_MS = 15_000
 
 // The pane's $.state (declared in ../types), each key starting from what pane-state.ts INITIAL_STATE gives it; the
 // engine's scan wants atoms written in the module that uses them.
@@ -591,11 +594,6 @@ export const register: Register = on => {
   const livesNow = (): ViewLives => ({ sizer, tracked, logging, teaming, scheduling, tallying, replying })
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({
-      name: COMMAND,
-      description: "Show this session's register tasks in the side pane",
-      argumentHint: ARGUMENT_HINT,
-    })
     live?.stop()
     refresher?.stop()
     tracked?.stop()
@@ -606,6 +604,21 @@ export const register: Register = on => {
     tallying?.stop()
     replying?.stop()
     watch?.stop()
+    const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME'))
+    const configDir = await $.env.get('CLAUDE_CONFIG_DIR')
+    const cliFiles: CliFiles = { exists: path => $.fs.exists(path), read: path => $.fs.read(path) }
+    // The teamrig-pane copy beside a loaded teamrig-ui only says so (successor.ts): no command, no dock, no reader, so
+    // the person sees one pane. Every other hook then finds its readers null and passes the event on.
+    const standingDown = await standDown(SUCCESSOR, PLUGIN, cliFiles, { configDir, home, cwd: e.cwd })
+    if (standingDown !== null) {
+      $.ui.toast(standingDown, { timeoutMs: STAND_DOWN_TOAST_MS })
+      return next(e)
+    }
+    await $.command.register({
+      name: COMMAND,
+      description: "Show this session's register tasks in the side pane",
+      argumentHint: ARGUMENT_HINT,
+    })
     // A filter is a look for the moment, never kept: a new session, or a hot reload, lists every task again.
     await update($, barFilter, () => null)
     // A start's answer is to its press: a new session, or a hot reload, shows none.
@@ -616,18 +629,15 @@ export const register: Register = on => {
     // Each run also ends by the pane's own clock (bounded-run.ts): one the engine never settles must not hold a reader's latch.
     const run = (argv: readonly string[], init: { readonly cwd?: string; readonly timeoutMs: number }): Promise<ProcessResult> =>
       bounded($.process.run(argv, init), init.timeoutMs, (ms, fn) => $.clock.every(ms, fn))
-    const home =(await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME'))
     // The teamrig CLI every read, act and follower runs: the installed plugin's, else the teamrig command's on the PATH
     // (teamrig-cli.ts). The events follower finds it again at each follow, so an update's new install is the one the
     // follow after its end, and every run after that, use (T5859). Windows may name the PATH `Path`.
     const cliEnv = {
-      configDir: await $.env.get('CLAUDE_CONFIG_DIR'),
+      configDir,
       home,
       path: (await $.env.get('PATH')) ?? (await $.env.get('Path')),
     }
-    const cli = await CliHolder.start(() =>
-      findTeamrigCli({ exists: path => $.fs.exists(path), read: path => $.fs.read(path) }, cliEnv),
-    )
+    const cli = await CliHolder.start(() => findTeamrigCli(cliFiles, cliEnv))
     // A path that is not there stamps null; a locked or denied one, or any other failure, throws to
     // the poll (source.ts unlessMissing).
     const files: Files = {
