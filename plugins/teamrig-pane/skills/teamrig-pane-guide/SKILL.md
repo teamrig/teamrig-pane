@@ -1,6 +1,6 @@
 ---
 name: teamrig-pane-guide
-description: Use when running the teamrig task pane, or to learn what it shows, its /teamrig-pane command, keys, Changes, Conversations, Inbox, Teams, Meetings, Stats views, where it finds the register, requirements.
+description: Use when running the teamrig pane, or to learn what it shows, its /teamrig-pane command, keys, Changes, Conversations, Inbox, Teams, Meetings, Stats, Replies views, where it finds the register, requirements.
 ---
 
 # teamrig-pane guide
@@ -28,7 +28,7 @@ module in Claude Code's own runtime), an early-access plugin surface that may ch
 | Claude Code | 2.1.295 or later | CI runs the plugin's tests on 2.1.295, the oldest release they pass on; earlier test kits cannot draw a pane. On an older one the pane draws a `WARN` line with the fix. |
 | Fullscreen layout | `"tui": "fullscreen"` in `~/.claude/settings.json` | Only the fullscreen layout docks the pane on the right. Without it the pane sits above the prompt. |
 | Terminal width | 110 columns to dock, 144 to open by itself | Narrower, the pane sits above the prompt; `/teamrig-pane` opens it at any width. |
-| teamrig | a team with a register; for the Meetings view, the teamrig plugin 0.208.0 or later installed in Claude Code, for the Teams tab's `[Meet]`, 0.209.0 or later, and for its `[Wake]`, 0.319.0 or later | The pane shows the register teamrig writes. Without one it shows a `WARN` line ([reference.md](reference.md#warn-lines-and-their-fixes)). The Meetings view, `[Meet]` and `[Wake]` run the CLI of the teamrig plugin it finds in Claude Code's plugin list. |
+| teamrig | a team with a register; for the Meetings view, the teamrig plugin 0.208.0 or later installed in Claude Code, for the Teams tab's `[Meet]`, 0.209.0 or later, for its `[Wake]`, 0.319.0 or later, and for the Replies tab, 0.534.0 or later | The pane shows the register teamrig writes. Without one it shows a `WARN` line ([reference.md](reference.md#warn-lines-and-their-fixes)). The Meetings view, `[Meet]` and `[Wake]` run the CLI of the teamrig plugin it finds in Claude Code's plugin list. |
 | git | on the PATH | Only for the Changes tab, which runs `git status` per repo, `git diff` and `git grep` to count the changed lines, and `git diff` for each file's diff you open. Without it the pane draws a `WARN` line with the fix. |
 | Node.js | `node` on the PATH for the Meetings view, `[Meet]` and `[Wake]`, as teamrig needs; 24.18 or later to develop it | The pane runs inside Claude Code; the Meetings view, `[Meet]` and `[Wake]` run teamrig's CLI with `node`. The repository's tools and tests run on Node (`engines` in `package.json`). |
 | Operating system | Linux, Windows or macOS | CI runs the tests on ubuntu, windows and macos, each on Node 24 (a newer Node.js is not tested), and the plugin tests in Claude Code on each. CI runs them on every pull request before it merges. |
@@ -108,6 +108,7 @@ groups (the views, the list's own, a page's steps, the status bar's) and how the
 | `e` | The Teams tab: the tree of teams the session's team is in, each lead over the sessions it leads (see [The Teams tab](#the-teams-tab)) |
 | `j` | The Meetings view: the team's booked meetings by time, each a press that opens its card, where a scheduled one starts (see [The Meetings view](#the-meetings-view)) |
 | `r` | The Stats tab: teamrig's stats as Health tiles and the flow of work, for the scope and range it picks (see [The Stats tab](#the-stats-tab)) |
+| `x` | The Replies tab: the replies the team owes on its trackers, the session's own or the team's, first due first (see [The Replies tab](#the-replies-tab)) |
 | `m` | Tasks: this session's area (`mine`) |
 | `a` | Tasks: every owner (`all`) |
 | `o` | mine: only the tasks done today (the status bar's `done today`); again shows every task |
@@ -161,9 +162,9 @@ On top of the band, the first one-time step teamrig needs its person to take (te
 `type it in` button puts the step's command, as teamrig serves it (its `steps run` with `--yes`), in the prompt box
 as a draft, sending nothing; Enter takes the step. A toast says when the box refused it and what to type instead. It shows with no area too.
 
-Minimized, the pane is the `[Tasks] [Changes n] [Conversations] [Inbox (n)] [Teams] [Meetings] [Stats]` switch, then a dim `· minimized, press a view`
+Minimized, the pane is the `[Tasks] [Changes n] [Conversations] [Inbox (n)] [Teams] [Meetings] [Stats] [Replies]` switch, then a dim `· minimized, press a view`
 (on a row of its own, with no `·`, in a dock too narrow for both). A
-click on any of its buttons, `t`, `d`, `g`, `u`, `e`, `j` or `r`, or `/teamrig-pane` opens it in full again. Its size (open or minimized) is kept for the next
+click on any of its buttons, `t`, `d`, `g`, `u`, `e`, `j`, `r` or `x`, or `/teamrig-pane` opens it in full again. Its size (open or minimized) is kept for the next
 session.
 
 ## Where the pane sits
@@ -788,6 +789,27 @@ It reads no register, goals or team file: one run of teamrig's `read` serves its
 team (`--team`), session (`--owner`) and range (`--range`), every 3 seconds while it shows and at once on a press,
 teamrig answering `unchanged` while nothing moved. A run or document that fails is a `WARN` line saying why, the
 numbers kept from the last read. It has no Find field.
+
+## The Replies tab
+
+`x`, or Replies on the switch, lists the replies the team owes on its trackers (a security report, a bug, a pull
+request, a comment or a feature ask waiting on the team's answer), first due first, as teamrig serves them. A dim line
+counts them and says whose they are (`3 replies owed by api`, `5 replies the team owes`), then a Scope row, the pick in
+brackets, picks the session's own replies or the team's:
+
+    Scope  [api]  team
+
+The team's lead starts on the team's list, every other session on its own. Each reply is its kind, its ref (a link to
+the thread when teamrig gave an `https:` address) and its title, over a dim line: its author (`(active contributor)`
+when teamrig marks one), on the team's list who answers it, whether a leader assigned it, when it is due (red
+once the clock passed it) and since when it waits. With none, it says `No replies owed by api.` or
+`No replies the team owes.`
+
+It reads no tracker or reply file: one run of teamrig's `read` serves its `replies` document (`--owner` for one
+session's), every 3 seconds while the tab shows and at once on a press, teamrig answering `unchanged` while nothing
+moved. It needs teamrig 0.534.0 or later; an older one refuses the read, and the tab says why. A problem teamrig names
+in the document is a `WARN` line over the replies; a run that fails after one worked keeps the replies last read under
+a `WARN` line. It has no Find field.
 
 ## How it relates to the teamrig CLI
 
