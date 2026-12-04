@@ -5,7 +5,7 @@
 // the pane costs, so a block is one Text (its unstyled spans plain strings, a task's inside the Button that
 // opens its card), never a box per row, and inline the rows are capped. An open task's card (card.ts) takes
 // its meta line's place as a second Text under the Button, outside it, so the card's links take their own press.
-import type { BarStatus, ExpandedTasks, LogRead, MeetingPress, OwnerActPress, RefFile, SessionPress, Snapshot, StatsChoice, StatsListPick, StatsRange, TaskRow, TaskStatus, ViewMode } from '../types'
+import type { BarStatus, ExpandedTasks, LogRead, MeetingPress, OwnerActPress, RefFile, RepliesScope, SessionPress, Snapshot, StatsChoice, StatsListPick, StatsRange, TaskRow, TaskStatus, ViewMode } from '../types'
 import { actRows, type CardActs } from './act-rows'
 import { cardRows, GUIDE } from './card'
 import { teamSessions } from './leads'
@@ -29,7 +29,8 @@ import { cells } from './width'
  * split. With `sessionAct` the text is a press that runs that act on that session (session-acts.ts): a Teams tab row's
  * [Meet], team-rows.ts, which brings the owner its cards, or its [Wake], which wakes the session; never split. With `acts` the text is a press of the owner's Note or Next on
  * a task's card (owner-acts.ts); never split. With `stats` the text is a press on the Stats tab's scope or range row
- * that picks that scope or range, or a Health tile's count that lists its tasks (stats-rows.ts); never split.
+ * that picks that scope or range, or a Health tile's count that lists its tasks (stats-rows.ts); never split. With
+ * `replies` the text is a press on the Replies tab's scope row that picks that scope (replies-rows.ts); never split.
  * `underline` marks the words a search matched
  * (search-view.ts).
  */
@@ -49,6 +50,7 @@ export type Span = {
   sessionAct?: SessionPress
   acts?: ActPress
   stats?: StatsPress
+  replies?: RepliesPress
 }
 
 /**
@@ -96,6 +98,14 @@ export function statsPressKey(press: StatsPress): string {
       return `open:${scopeKey(press.scope)}`
   }
 }
+/** A press on the Replies tab (replies-rows.ts): the scope its scope row picks, one session's replies or the team's. */
+export type RepliesPress = { readonly kind: 'scope'; readonly scope: RepliesScope }
+
+/** What a Replies tab press picks, as one word (`scope:<scope>`), for its style (layout.ts) and focus key (press-keys.ts). */
+export function repliesPressKey(press: RepliesPress): string {
+  return `${press.kind}:${press.scope}`
+}
+
 /** A meeting press's key: its meeting, then what it asks or runs (a Move's or Postpone's when, a Drop's why). */
 export function meetingPressKey(press: MeetingPress): string {
   switch (press.kind) {

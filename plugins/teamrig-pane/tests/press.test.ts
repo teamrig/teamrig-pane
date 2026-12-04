@@ -146,6 +146,11 @@ describe('pressOfPiece', () => {
       piece: { kind: 'stats', span: SPAN, stats: { kind: 'range', range: '90d' } },
       press: { kind: 'stats', press: { kind: 'range', range: '90d' } },
     },
+    {
+      name: 'a Replies tab scope pick',
+      piece: { kind: 'replies', span: SPAN, replies: { kind: 'scope', scope: 'team' } },
+      press: { kind: 'replies', press: { kind: 'scope', scope: 'team' } },
+    },
   ]
   for (const { name, piece, press } of cases) {
     test(name, () => {

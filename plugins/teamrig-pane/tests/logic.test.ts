@@ -1215,6 +1215,18 @@ describe('layout', () => {
     expect(merged([tools, { ...tools, stats: { kind: 'scope', scope: { kind: 'team', team: 'tools' } } }])).toEqual([{ ...tools, text: 'toolstools' }])
   })
 
+  test('a Replies tab scope pick is a piece of its own; two that pick apart stay two', async () => {
+    const own: Span = { text: 'api', replies: { kind: 'scope', scope: 'own' } }
+    const team: Span = { text: 'team', replies: { kind: 'scope', scope: 'team' } }
+    expect(piecesOf([own, { text: '  ' }, team])).toEqual([
+      { kind: 'replies', span: own, replies: own.replies },
+      { kind: 'words', spans: [{ text: '  ' }] },
+      { kind: 'replies', span: team, replies: team.replies },
+    ])
+    expect(merged([own, { ...own, text: 'team', replies: { kind: 'scope', scope: 'team' } }])).toHaveLength(2)
+    expect(merged([own, { ...own }])).toEqual([{ ...own, text: 'apiapi' }])
+  })
+
   test('statsPressKey names each pick as one word', () => {
     expect([
       statsPressKey({ kind: 'scope', scope: { kind: 'tree' } }),

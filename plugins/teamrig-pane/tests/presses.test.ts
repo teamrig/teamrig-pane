@@ -20,6 +20,7 @@ import {
   openInbox,
   openPage,
   openPlace,
+  pickReplies,
   pickStats,
   readFilePage,
   submitChanges,
@@ -282,6 +283,32 @@ describe('pickStats', () => {
     const store = from({ view: 'stats' })
     await pickStats(store, { kind: 'range', range: 'all' }, NO_READERS)
     expect(store.state.statsRange).toBe('all')
+  })
+})
+
+describe('pickReplies', () => {
+  test("a scope pick stores it over the role's default and reads the replies at once", async () => {
+    const store = from({ view: 'replies', bodyScroll: SCROLLED })
+    const reads = { count: 0 }
+    const lives: ViewLives = {
+      ...NO_READERS,
+      replying: {
+        refresh: () => {
+          reads.count += 1
+          return Promise.resolve()
+        },
+      },
+    }
+    await pickReplies(store, { kind: 'scope', scope: 'team' }, lives)
+    expect(store.state.repliesScope).toBe('team')
+    expect(store.state.bodyScroll).toBe(SCROLLED)
+    expect(reads.count).toBe(1)
+  })
+
+  test('a pick with no Replies reader yet still lands', async () => {
+    const store = from({ view: 'replies' })
+    await pickReplies(store, { kind: 'scope', scope: 'own' }, NO_READERS)
+    expect(store.state.repliesScope).toBe('own')
   })
 })
 
