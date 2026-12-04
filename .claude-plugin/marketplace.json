@@ -14,6 +14,16 @@
         "ref": "release"
       },
       "description": "Docks this session's tasks from the team's task register, and its git changes, on the right of Claude Code's fullscreen UI, live"
+    },
+    {
+      "name": "teamrig-pane",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/teamrig/teamrig-pane.git",
+        "path": "plugins/teamrig-pane",
+        "ref": "release"
+      },
+      "description": "The old name of teamrig-ui, kept so existing installs keep working: install teamrig-ui instead"
     }
   ]
 }
