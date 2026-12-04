@@ -143,6 +143,32 @@ export type InboxItem = {
   readonly unread: boolean
 }
 
+/** The kinds of tracker thread a reply is owed on, each with its own answer target (teamrig's `replies` document). */
+export type ReplyKind = 'security' | 'bug' | 'pull' | 'comment' | 'feature'
+
+/**
+ * One reply the team owes as the Replies view shows it (hooks/replies-document.ts): a tracker thread an outsider waits
+ * on for an answer of ours in words. `url` is the thread's page, kept only as an `https:` address the pane may open;
+ * `title` and `author` are empty for a wait an older teamrig started; `since` and `due` are ms.
+ */
+export type ReplyRow = {
+  readonly ref: string
+  readonly url: string | null
+  readonly kind: ReplyKind
+  readonly title: string
+  readonly author: string
+  /** Whether the author is an active contributor, whose wait runs on the team's faster target. */
+  readonly active: boolean
+  /** The session the routing gives the thread to. */
+  readonly owner: string
+  /** The session a leader assigned the wait to in place of `owner`; null for none. */
+  readonly assignedTo: string | null
+  /** The session that answers it: `assignedTo`, else `owner`. */
+  readonly answerer: string
+  readonly since: number
+  readonly due: number
+}
+
 /** Everything a drawing needs, rebuilt when a register file changes. */
 export type Snapshot = {
   /** The tasks a drawing can show: the active ones and those finished within HELD_DAYS of the fold (hooks/done.ts isHeldFinished). */

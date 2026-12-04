@@ -169,8 +169,8 @@ function inboxSession(team: Team, asker: string | null): string {
   return found.id
 }
 
-/** The documents this fake folds from a register's files: every one the pane polls; a stats spec prints its own document. */
-type ServedName = Exclude<DocumentName, 'stats'>
+/** The documents this fake folds from a register's files: every one the pane polls; a stats or replies spec prints its own document. */
+type ServedName = Exclude<DocumentName, 'stats' | 'replies'>
 
 const SERVED_NAMES: readonly ServedName[] = ['tasks', 'inbox', 'sessions', 'config', 'plan', 'steps']
 
