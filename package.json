@@ -22,6 +22,7 @@
     "ui:archive": "node tools/ui-archive/cli.ts",
     "ui:dev": "node tools/ui-dev/cli.ts",
     "old-name": "node tools/release/old-name-cli.ts",
+    "rename-probe": "node tools/release/rename-probe-cli.ts",
     "pane-test": "claude plugin test plugins/teamrig-ui"
   },
   "devDependencies": {
