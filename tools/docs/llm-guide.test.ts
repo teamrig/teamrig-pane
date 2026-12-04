@@ -74,7 +74,8 @@ function row(text: string, label: string): string {
 }
 
 describe('the pane guide documents the command', () => {
-  const command = captured('command.ts', /export const COMMAND = '([^']+)'/);
+  // The command is the plugin's name (command.ts: COMMAND = PLUGIN).
+  const command = captured('identity.ts', /export const PLUGIN = '([^']+)'/);
   const forms = captured('command.ts', /export const ARGUMENT_HINT = '\[([^\]]+)\]'/).split(' | ');
 
   it('gives the usage line as the pane answers it', () => {

@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { TempRepo } from '../lib/temp-repo.ts';
 
 const CLI = fileURLToPath(new URL('./old-name-cli.ts', import.meta.url));
+/** identity.ts holds each line the copy rewrites once. */
+const IDENTITY = "export const PLUGIN = 'teamrig-ui'\nexport const SUCCESSOR: string | null = null\n";
 
 describe('old-name cli', () => {
   let repo: TempRepo;
@@ -16,7 +18,7 @@ describe('old-name cli', () => {
     repo.write('.gitignore', 'plugins/*/.claude-plugin/types/\n');
     repo.write('plugins/teamrig-ui/.claude-plugin/plugin.json', '{\n  "name": "teamrig-ui"\n}\n');
     repo.write('plugins/teamrig-ui/.claude-plugin/types/engine.d.ts', 'written by the engine, ignored\n');
-    repo.write('plugins/teamrig-ui/hooks/identity.ts', "export const PLUGIN = 'teamrig-ui'\n");
+    repo.write('plugins/teamrig-ui/hooks/identity.ts', IDENTITY);
     repo.write('plugins/teamrig-ui/hooks/register.tsx', "atom({ plugin: 'teamrig-ui', key: 'a' })\n");
     repo.write('plugins/teamrig-ui/types/index.d.ts', "'teamrig-ui': {}\n");
     repo.write('plugins/teamrig-ui/tests/pane.test.ts', 'left out\n');
@@ -28,7 +30,7 @@ describe('old-name cli', () => {
     assert.equal(written.status, 0, written.stderr);
     assert.match(written.stdout, /^old-name: wrote plugins\/teamrig-pane \(4 file\(s\), 4 changed\)/);
     assert.equal(read('plugins/teamrig-pane/.claude-plugin/plugin.json'), '{\n  "name": "teamrig-pane"\n}\n');
-    assert.equal(read('plugins/teamrig-pane/hooks/identity.ts'), "export const PLUGIN = 'teamrig-pane'\n");
+    assert.equal(read('plugins/teamrig-pane/hooks/identity.ts'), "export const PLUGIN = 'teamrig-pane'\nexport const SUCCESSOR: string | null = 'teamrig-ui'\n");
     assert.equal(repo.has('plugins/teamrig-pane/tests/pane.test.ts'), false);
     assert.equal(repo.has('plugins/teamrig-pane/.claude-plugin/types/engine.d.ts'), false);
     const checked = repo.run(CLI, ['--check']);
@@ -38,7 +40,7 @@ describe('old-name cli', () => {
 
   it('fails --check on a stale or extra file, and a write brings the copy back', () => {
     repo.run(CLI);
-    repo.write('plugins/teamrig-ui/hooks/identity.ts', "export const PLUGIN = 'teamrig-ui'\n// changed\n");
+    repo.write('plugins/teamrig-ui/hooks/identity.ts', `${IDENTITY}// changed\n`);
     repo.write('plugins/teamrig-pane/hooks/stray.ts', 'stray\n');
     const checked = repo.run(CLI, ['--check']);
     assert.equal(checked.status, 1, checked.stderr);

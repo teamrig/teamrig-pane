@@ -73,7 +73,8 @@ describe('rulesets for main', () => {
 
   it("CODEOWNERS makes the repository's owner the code owner of every path", () => {
     const repository = stringField(readRecord('plugins/teamrig-ui/.claude-plugin/plugin.json'), 'repository') ?? '';
-    const owner = /^https:\/\/github\.com\/([^/]+)\/teamrig-ui$/.exec(repository)?.[1];
+    // Any repository name: the GitHub repository keeps teamrig-pane's name until it is renamed apart from the plugin.
+    const owner = /^https:\/\/github\.com\/([^/]+)\/[^/]+$/.exec(repository)?.[1];
     assert.ok(owner !== undefined, `plugin.json names this repository: ${repository}`);
     const owners = read('.github/CODEOWNERS').split(/\r?\n/).filter((line) => line !== '' && !line.startsWith('#'));
     assert.deepEqual(owners, [`* @${owner}`]);
