@@ -34,6 +34,15 @@ export function askOf(picked: RepliesScope, session: string | null): RepliesAsk 
   return picked === 'own' && session !== null ? { scope: 'own', session } : { scope: 'team', session }
 }
 
+/**
+ * The scope the tab reads: the one a press on its scope row picked, else the role's default, the team's for the team's
+ * lead, who answers for the team, and one session's own for every other session.
+ */
+export function scopeOf(picked: RepliesScope | null, session: string | null, lead: string | null): RepliesScope {
+  if (picked !== null) return picked
+  return session !== null && session === lead ? 'team' : 'own'
+}
+
 /** The flags that read `ask`: `--owner` for one session's replies, none for the team's. */
 export function narrowingOf(ask: RepliesAsk): ReadNarrowing {
   return ask.scope === 'own' && ask.session !== null ? { owner: ask.session } : {}

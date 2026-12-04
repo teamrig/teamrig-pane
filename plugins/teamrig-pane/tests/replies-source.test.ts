@@ -7,7 +7,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { RepliesScope, RepliesView } from '../types'
 import { POLL_MS } from '../hooks/live'
 import type { JsonRecord } from '../hooks/read-document'
-import { LiveReplies, askOf, narrowingOf } from '../hooks/replies-source'
+import { LiveReplies, askOf, narrowingOf, scopeOf } from '../hooks/replies-source'
 import { fixedCli, type CliRun, type TeamrigCli } from '../hooks/teamrig-cli'
 import { printed, refused } from './served-documents'
 
@@ -91,6 +91,20 @@ describe('askOf and narrowingOf', () => {
     expect(narrowingOf(askOf('team', 'api'))).toEqual({})
     expect(askOf('own', null)).toEqual({ scope: 'team', session: null })
     expect(narrowingOf(askOf('own', null))).toEqual({})
+  })
+})
+
+describe('scopeOf', () => {
+  test("with no press the lead reads the team's replies and any other session its own", () => {
+    expect(scopeOf(null, 'lead', 'lead')).toBe('team')
+    expect(scopeOf(null, 'api', 'lead')).toBe('own')
+    expect(scopeOf(null, 'api', null)).toBe('own')
+    expect(scopeOf(null, null, 'lead')).toBe('own')
+  })
+
+  test('a pick on the scope row wins over the role', () => {
+    expect(scopeOf('own', 'lead', 'lead')).toBe('own')
+    expect(scopeOf('team', 'api', 'lead')).toBe('team')
   })
 })
 

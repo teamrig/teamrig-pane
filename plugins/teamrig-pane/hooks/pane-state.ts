@@ -13,6 +13,8 @@ import type {
   OwnerAct,
   PageDetails,
   PaneState,
+  RepliesScope,
+  RepliesView,
   RequirementProblem,
   SessionAnswer,
   SetupView,
@@ -90,6 +92,11 @@ const FIRST_RANGE: StatsRange = '7d'
 export const NO_STATS_LIST: StatsListPick | null = null
 /** The Stats tab shows from its switch, no Teams tab row for back to land on. */
 export const NO_STATS_FROM: string | null = null
+/** The Replies tab's rows (replies-source.ts) while their first read runs, and in a project with no team. */
+const REPLIES_READING: RepliesView = { kind: 'reading' }
+export const NO_TEAM_REPLIES: RepliesView = { kind: 'no-team' }
+/** No press on the Replies tab's scope row yet: the scope is the session's role's (replies-source.ts scopeOf). */
+const NO_REPLIES_SCOPE: RepliesScope | null = null
 /** No press on a Teams tab session row answered yet (session-acts.ts). */
 export const NO_ANSWER: SessionAnswer | null = null
 /** No owner's Note or Next stands on a task's card (owner-acts.ts). */
@@ -136,4 +143,6 @@ export const INITIAL_STATE: PaneState = {
   statsFrom: NO_STATS_FROM,
   statsToggled: NOTHING_TOGGLED,
   doneToggled: NOTHING_TOGGLED,
+  replies: REPLIES_READING,
+  repliesScope: NO_REPLIES_SCOPE,
 }
