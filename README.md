@@ -20,6 +20,20 @@ claude plugin install teamrig-ui@teamrig-ui
 Then run `/teamrig-ui` in a session. In the fullscreen layout the pane docks on the right from 110
 columns and opens by itself from 144; anywhere else it sits above the prompt.
 
+### Moving from teamrig-pane
+
+The pane was called teamrig-pane. An install under that name keeps working and keeps updating, but Claude Code
+remembers the marketplace by its old name, so `teamrig-ui` installs only after the marketplace is added again:
+
+```sh
+claude plugin uninstall teamrig-pane@teamrig-pane
+claude plugin marketplace remove teamrig-pane
+claude plugin marketplace add GeneralA6/teamrig-pane
+claude plugin install teamrig-ui@teamrig-ui
+```
+
+If both are installed, teamrig-pane stands down at each session start and says how to uninstall it, so one pane docks.
+
 ### Requirements
 
 Claude Code 2.1.295 or later in its fullscreen layout (`"tui": "fullscreen"` in its settings), and teamrig.

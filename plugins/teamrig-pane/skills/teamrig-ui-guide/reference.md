@@ -61,6 +61,7 @@ the setup step alone, and a problem a later look finds is a `WARN` line over it.
 | `events.jsonl is 4.12 MiB, over the 4 MiB a pane can read at once: it needs rotating` | The register outgrew one read; the last good tasks stay drawn. Report it to the team's lead. |
 | `Claude Code <version> is older than teamrig-ui needs (2.1.295 or later): run claude update, then restart Claude Code.` | Update Claude Code, then restart it. Checked once a session, when it starts. |
 | `git could not be started (<reason>): install it from git-scm.com, then restart Claude Code. The Changes view needs it.` | Install git, or put it on the PATH, then restart Claude Code. The Tasks view works without it; the Changes view stays empty. |
+| A toast `teamrig-ui is installed; teamrig-pane stands down: run claude plugin uninstall teamrig-pane`, and no pane from teamrig-pane | Both names are installed and enabled; teamrig-ui docks alone. Uninstall teamrig-pane to drop the toast. |
 | `The teamrig-ui check for Claude Code failed (<reason>).` | The engine gave no version; the pane works on. Report it with the reason. |
 | `WARN the pane could not draw: <error>` | A drawing failed; report it with the error text. |
 | In Changes, `No git repo yet: the session folder is in none, …` | Nothing to list yet: the session's folder is in no git repo, and no file the session or its agents edited is in one. The first file edited (Edit, Write, NotebookEdit) in a repo adds that repo; a file a shell command changes adds none. |

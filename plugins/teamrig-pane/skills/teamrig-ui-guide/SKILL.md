@@ -56,6 +56,18 @@ claude plugin update teamrig-ui@teamrig-ui
 
 Then run `/reload-plugins` in each open session, or restart it.
 
+An install from before the rename is `teamrig-pane@teamrig-pane`: it keeps working, but Claude Code knows the
+marketplace only by its old name, so moving to teamrig-ui adds the marketplace again:
+
+```sh
+claude plugin uninstall teamrig-pane@teamrig-pane
+claude plugin marketplace remove teamrig-pane
+claude plugin marketplace add GeneralA6/teamrig-pane
+claude plugin install teamrig-ui@teamrig-ui
+```
+
+With both installed, teamrig-pane stands down at each session start (a toast says so), so one pane docks.
+
 ## The command
 
 ```text
