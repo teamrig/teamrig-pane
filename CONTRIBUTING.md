@@ -67,6 +67,11 @@ Every change ships tests, so the next change cannot break it unnoticed:
 - The repository tools' tests live beside the code as `<name>.test.ts` under `tools/` (`node:test`):
   `npm test`. They run on Linux, Windows and macOS: build paths with `path.join`, never with literal
   separators.
+- The rename from teamrig-pane is proven on a real Claude Code by `npm run rename-probe` (CI runs it
+  on each OS): in a scratch config folder an install made before the rename updates onto the
+  `plugins/teamrig-pane` copy, which names its successor, and `teamrig-ui` then installs beside it.
+  Give another Claude Code after `--` (`npm run rename-probe -- -- <path>`), and `--keep` to look at
+  the scratch folder afterwards.
 - No skipped, focused or todo tests: a test that does not run catches nothing. The plugin test gate
   (`npm run plugin-tests`) fails on one in a plugin test, and on a file that imports
   `claude-code/testing` without a `*.test.ts` or `*.test.tsx` name, which the runner never runs.
