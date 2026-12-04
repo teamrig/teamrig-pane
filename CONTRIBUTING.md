@@ -157,7 +157,12 @@ or the pinned Claude Code release shows is CI's to catch, on the pull request.
 - The `release` workflow (`.github/workflows/release.yml`, run on each push to `main`) keeps one release pull request
   open through release-please (`release-please-config.json`): it raises the version in
   `plugins/teamrig-pane/.claude-plugin/plugin.json` and writes the notes, and a person reviews and merges it.
-  The run that publishes a release then builds the dedicated UI from the released tag (`npm run ui:archive`) and
+  release-please writes as the `teamrig-release-pr` GitHub App, so the release pull request runs CI like any other:
+  `tools/release/app-token-cli.ts` mints that App's token for this repository alone (contents and pull requests
+  write, an hour at most) and revokes it when the job ends. The App's key is the `RELEASE_PR_APP_KEY` secret of the
+  `release-pr` environment, which only `main` may use, and its id the `RELEASE_PR_APP_ID` variable there; the job's
+  own token only reads. teamrig's release workflow holds the same App's key, so a key rotation replaces it in both
+  repositories' `release-pr` environments at once. The run that publishes a release then builds the dedicated UI from the released tag (`npm run ui:archive`) and
   adds `teamrig-ui.json` to that release; its log prints the sha256 teamrig pins. A release's archive is never
   replaced: a second upload fails.
 - The same run publishes the release to the `release` branch (`tools/release/publish.ts`): the branch fast-forwards
