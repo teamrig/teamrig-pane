@@ -156,11 +156,11 @@ describe('release-please-config.json', () => {
   const root = recordField(recordField(config, 'packages') ?? {}, '.') ?? {};
 
   it("raises the version in plugin.json, the pane's one version file", () => {
-    assert.deepEqual(root['extra-files'], [{ type: 'json', path: 'plugins/teamrig-pane/.claude-plugin/plugin.json', jsonpath: '$.version' }]);
+    assert.deepEqual(root['extra-files'], [{ type: 'json', path: 'plugins/teamrig-ui/.claude-plugin/plugin.json', jsonpath: '$.version' }]);
   });
 
-  it('tags main teamrig-pane-v<version>, leaving v<version> to a published build an install can pin', () => {
-    assert.equal(stringField(root, 'component'), 'teamrig-pane');
+  it('tags main teamrig-ui-v<version>, leaving v<version> to a published build an install can pin', () => {
+    assert.equal(stringField(root, 'component'), 'teamrig-ui');
     assert.equal(root['include-component-in-tag'], true);
   });
 
@@ -173,6 +173,12 @@ describe('release-please-config.json', () => {
     assert.equal(stringField(config, 'signoff'), 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>');
   });
 
+  it('reads the last release from teamrig-pane-v0.89.0, the tag the component had before the teamrig-ui rename (T2780)', () => {
+    // release-please finds the last release by the component's tag, and no teamrig-ui-v tag exists before the first
+    // release under the new name. Drop the key with that release: left in, every release after reads from this commit.
+    assert.equal(stringField(config, 'last-release-sha'), '30af766de1ddc56456264e0b5c9d6e6fc8ffe8c8');
+  });
+
   it('starts from a commit of main, not from the whole history', () => {
     assert.match(stringField(config, 'bootstrap-sha') ?? '', /^[0-9a-f]{40}$/);
   });
@@ -180,6 +186,6 @@ describe('release-please-config.json', () => {
   it("holds main's version in its manifest, the one plugin.json holds: only a release pull request raises it", () => {
     const released = stringField(readRecord('.release-please-manifest.json'), '.') ?? '';
     assert.match(released, /^\d+\.\d+\.\d+$/);
-    assert.equal(stringField(readRecord('plugins/teamrig-pane/.claude-plugin/plugin.json'), 'version'), released);
+    assert.equal(stringField(readRecord('plugins/teamrig-ui/.claude-plugin/plugin.json'), 'version'), released);
   });
 });

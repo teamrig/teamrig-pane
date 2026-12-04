@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_COMMITS } from '../../plugins/teamrig-pane/hooks/core/config/defaults.ts';
+import { DEFAULT_COMMITS } from '../../plugins/teamrig-ui/hooks/core/config/defaults.ts';
 import { EXIT_CLEAN, EXIT_FINDINGS } from '../lib/exit.ts';
 import { FakeGit } from '../lib/fake-git.ts';
 import { COMMIT_LOG_FORMAT, COMMIT_LOG_MAX } from './commit-size.ts';

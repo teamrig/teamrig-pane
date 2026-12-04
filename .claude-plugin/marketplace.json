@@ -1,16 +1,16 @@
 {
-  "name": "teamrig-pane",
+  "name": "teamrig-ui",
   "description": "The teamrig task pane: a session's register tasks and git changes beside Claude Code's fullscreen UI.",
   "owner": {
     "name": "GeneralA6"
   },
   "plugins": [
     {
-      "name": "teamrig-pane",
+      "name": "teamrig-ui",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/teamrig/teamrig-pane.git",
-        "path": "plugins/teamrig-pane",
+        "path": "plugins/teamrig-ui",
         "ref": "release"
       },
       "description": "Docks this session's tasks from the team's task register, and its git changes, on the right of Claude Code's fullscreen UI, live"

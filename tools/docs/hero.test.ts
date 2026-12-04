@@ -133,7 +133,7 @@ describe('renderHero', () => {
   it('names the picture for screen readers: role, aria-label and a matching title', () => {
     const label = root.attributes.get('aria-label') ?? '';
     assert.equal(root.attributes.get('role'), 'img');
-    assert.match(label, /^Claude Code in its fullscreen layout\. Beside the conversation, teamrig-pane docks the session's tasks in sections, /);
+    assert.match(label, /^Claude Code in its fullscreen layout\. Beside the conversation, teamrig-ui docks the session's tasks in sections, /);
     assert.ok(
       label.includes(
         'Working on: T12 Signup form (p1, in progress since 11:55). Up next: T14 Form tests (p2, after T12, new). ' +

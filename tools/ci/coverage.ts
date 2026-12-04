@@ -13,7 +13,7 @@ const TOOLS_DIR = 'tools';
  * The plugin's folder: its hooks and scripts (`.ts` and `.tsx`) are measured by its own tests, run here by node
  * through the kit in tools/pane-kit, except the test files that take the engine (`engineTests`).
  */
-const PLUGIN_DIR = 'plugins/teamrig-pane';
+const PLUGIN_DIR = 'plugins/teamrig-ui';
 
 /** The folders whose code must be tested; each has its own total. */
 export const SOURCE_DIRS: readonly string[] = [TOOLS_DIR, PLUGIN_DIR];

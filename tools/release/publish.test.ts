@@ -17,7 +17,7 @@ const ANCESTOR = `merge-base --is-ancestor ${LAST} ${SOURCE}`;
 
 /** A fake git at the source, its plugin.json naming 0.83.0, with the answers each case adds. */
 function gitWith(answers: Readonly<Record<string, string | GitError>>): FakeGit {
-  return new FakeGit({ 'rev-parse HEAD': `${SOURCE}\n`, [SHOW]: '{"name":"teamrig-pane","version":"0.83.0"}', ...answers });
+  return new FakeGit({ 'rev-parse HEAD': `${SOURCE}\n`, [SHOW]: '{"name":"teamrig-ui","version":"0.83.0"}', ...answers });
 }
 
 async function publish(git: FakeGit, publication: Publication = PUBLICATION): Promise<{ readonly sha: string; readonly lines: readonly string[] }> {

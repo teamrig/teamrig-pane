@@ -190,7 +190,7 @@ function statusParts(task: PaneTask): Span[] {
 const told = (task: PaneTask): string => `${task.id} ${task.title} (${metaParts(task).map((part) => part.text).join(', ')})`;
 
 const STORY =
-  `Claude Code in its fullscreen layout. Beside the conversation, teamrig-pane docks the session's tasks in sections, ` +
+  `Claude Code in its fullscreen layout. Beside the conversation, teamrig-ui docks the session's tasks in sections, ` +
   `each task over a dim line of plain words. ` +
   SECTIONS.map(({ name, tasks }) => `${name}: ${tasks.map(told).join('; ')}. `).join('') +
   `Done today: ${DONE_TODAY.map((task) => `${task.id} ${task.title}, done at ${task.at}`).join('; ')}. ` +

@@ -1,7 +1,7 @@
 // Ported from teamrig's src/push-guard/commit-size.ts, with the commit reader of its src/push-guard/git.ts: the push
 // guard's small-commits rule. teamrig is no package these tools can import, and hooks/core holds only what teamrig's
 // read entry reaches (scripts/vendor.ts), so the rule lives here too: change it there first, then here.
-import type { CommitsConfig } from '../../plugins/teamrig-pane/hooks/core/config/types.ts';
+import type { CommitsConfig } from '../../plugins/teamrig-ui/hooks/core/config/types.ts';
 import { GitError, type Git } from '../lib/git.ts';
 
 /** One file a commit changed: the lines added and deleted, or null for a binary file. */

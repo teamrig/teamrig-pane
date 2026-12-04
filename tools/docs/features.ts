@@ -43,7 +43,7 @@ export function renderFeatures(): string {
   return renderSvg({
     width: WIDTH,
     height: FEATURES_HEIGHT,
-    label: 'What teamrig-pane does for you: ' + FEATURES.map((feature) => `${feature.title}. ${feature.lines.join(' ')}`).join(' '),
+    label: 'What teamrig-ui does for you: ' + FEATURES.map((feature) => `${feature.title}. ${feature.lines.join(' ')}`).join(' '),
     style: [
       ...themeStyle(),
       '.cardtitle{font-size:18px;font-weight:700}.sub{font-size:14.5px;fill:var(--muted)}',

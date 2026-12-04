@@ -3,7 +3,7 @@ import { describe as nodeDescribe, test as nodeTest } from 'node:test';
 import { inspect } from 'node:util';
 
 // The engine's `claude-code/testing` kit for node, so the coverage gate can measure the plugin code a test
-// runs without the engine: describe, test and expect with the matchers plugins/teamrig-pane/typecheck
+// runs without the engine: describe, test and expect with the matchers plugins/teamrig-ui/typecheck
 // declares, each as the engine's expect behaves. A test that takes the engine (`$`, `on`) runs only under
 // `claude plugin test`; here it fails, saying so, rather than pass untested.
 

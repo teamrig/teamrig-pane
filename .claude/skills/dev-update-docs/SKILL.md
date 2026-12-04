@@ -1,6 +1,6 @@
 ---
 name: dev-update-docs
-description: Find which teamrig-pane docs a change must update in the same pull request, redraw the pictures, and run the tests that hold the docs to the code.
+description: Find which teamrig-ui docs a change must update in the same pull request, redraw the pictures, and run the tests that hold the docs to the code.
 ---
 
 # Update the docs
@@ -9,8 +9,8 @@ Docs land in the same pull request as the change they describe. What each kind o
 
 | Change | Update | Held by |
 | --- | --- | --- |
-| A feature people see | `README.md`, `plugins/teamrig-pane/README.md`, the guide in `plugins/teamrig-pane/skills/teamrig-pane-guide/` and `llms.txt` | `tools/docs/readme.test.ts`, `tools/docs/llm-guide.test.ts` |
-| A key, a form of `/teamrig-pane`, a variable, a setting or a limit | the guide's tables, in its `SKILL.md` or `reference.md` | `tools/docs/llm-guide.test.ts` |
+| A feature people see | `README.md`, `plugins/teamrig-ui/README.md`, the guide in `plugins/teamrig-ui/skills/teamrig-ui-guide/` and `llms.txt` | `tools/docs/readme.test.ts`, `tools/docs/llm-guide.test.ts` |
+| A key, a form of `/teamrig-ui`, a variable, a setting or a limit | the guide's tables, in its `SKILL.md` or `reference.md` | `tools/docs/llm-guide.test.ts` |
 | The Claude Code release CI pins | `.github/workflows/ci.yml`, then the Requirements in the README and in the guide | `tools/docs/readme.test.ts`, `tools/docs/llm-guide.test.ts` |
 | A picture | its drawing in `tools/docs/` (`tools/docs/hero.ts`, `tools/docs/features.ts`), then `npm run docs:images` | the `doc pictures` check (`node tools/docs/images-cli.ts --check`) |
 | How we build or ship | `CONTRIBUTING.md`, `CLAUDE.md` and these skills | `tools/docs/contributor-kit.test.ts` |

@@ -21,7 +21,7 @@ export interface Publication {
 }
 
 /** The plugin manifest whose version a release names. */
-export const PLUGIN_JSON = 'plugins/teamrig-pane/.claude-plugin/plugin.json';
+export const PLUGIN_JSON = 'plugins/teamrig-ui/.claude-plugin/plugin.json';
 
 const VERSION = /^\d+\.\d+\.\d+$/;
 const SHA = /^[0-9a-f]{40}$/;

@@ -1,11 +1,11 @@
-# teamrig-pane
+# teamrig-ui
 
 **Your tasks, beside the conversation.**
 
 A Claude Code plugin that docks your session's tasks on the right of the conversation, and flips to
 the files you changed with one press. Part of [teamrig](https://github.com/GeneralA6/teamrig).
 
-![Claude Code with teamrig-pane docked beside the conversation: the session's tasks under Working on, Up next, Waiting, Asked of others and Done today, each with a dim line saying why it stands there, then one press on Changes lists the files changed in its repo.](docs/images/hero.svg)
+![Claude Code with teamrig-ui docked beside the conversation: the session's tasks under Working on, Up next, Waiting, Asked of others and Done today, each with a dim line saying why it stands there, then one press on Changes lists the files changed in its repo.](docs/images/hero.svg)
 
 > **Pre-release.** The pane is built on Claude Code's function hooks, an early-access plugin surface
 > that may change between releases. Nothing is stable yet and there is no release.
@@ -14,10 +14,10 @@ the files you changed with one press. Part of [teamrig](https://github.com/Gener
 
 ```sh
 claude plugin marketplace add GeneralA6/teamrig-pane
-claude plugin install teamrig-pane@teamrig-pane
+claude plugin install teamrig-ui@teamrig-ui
 ```
 
-Then run `/teamrig-pane` in a session. In the fullscreen layout the pane docks on the right from 110
+Then run `/teamrig-ui` in a session. In the fullscreen layout the pane docks on the right from 110
 columns and opens by itself from 144; anywhere else it sits above the prompt.
 
 ### Requirements
@@ -33,8 +33,8 @@ commits on `main` that are not released yet never reach you. Claude Code moves a
 the plugin's `plugin.json` rises, and every release raises it. To take the newest one:
 
 ```sh
-claude plugin marketplace update teamrig-pane
-claude plugin update teamrig-pane@teamrig-pane
+claude plugin marketplace update teamrig-ui
+claude plugin update teamrig-ui@teamrig-ui
 ```
 
 Then run `/reload-plugins` in each open session, or restart it. Claude Code does not check this marketplace for
@@ -53,7 +53,7 @@ Docked, its title and controls stay put while the list scrolls under them, a scr
   started; a click shows one status alone), then your tasks under Verifying, Working on, Up next,
   Waiting, Asked of others and Done today, each with a dim line saying why it stands there (what a waiting one
   waits for, what an open one comes after, which other session's task needs it, whose a task you asked for is).
-  `/teamrig-pane all` shows every owner's tasks, your own first, and `/teamrig-pane <session>`
+  `/teamrig-ui all` shows every owner's tasks, your own first, and `/teamrig-ui <session>`
   shows another session's, named by its id or its name.
 - **Details:** click a task, or press Enter on it, to open its card in place of its dim line: its
   description, status, note and proof, its priority, due date and week, the tasks it comes after and
@@ -116,12 +116,12 @@ Docked, its title and controls stay put while the list scrolls under them, a scr
   (`teamrig meeting list` every 60 s while it shows, `teamrig meeting start`, `move`, `drop`, `end` or `postpone` on a press) and the Teams tab's `[Meet]`
   and `[Wake]` (`teamrig meet` and `teamrig owner wake` on a press). No model calls, so no tokens.
 - **Your team's register.** The team comes from `$TEAMRIG_TEAM` or the nearest `.teamrig.json`; a project
-  with none shows how to set it up. See [Where the register is](plugins/teamrig-pane/README.md#where-the-register-is).
+  with none shows how to set it up. See [Where the register is](plugins/teamrig-ui/README.md#where-the-register-is).
 
 Using an AI assistant? Point it at [llms.txt](llms.txt): the pane explained for language models, with a link
 to teamrig's guide.
 
-[Plugin README](plugins/teamrig-pane/README.md) (every view, key and limit) ·
+[Plugin README](plugins/teamrig-ui/README.md) (every view, key and limit) ·
 [Contributing](CONTRIBUTING.md) · [teamrig](https://github.com/GeneralA6/teamrig)
 
 ## Licence

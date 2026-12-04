@@ -24,7 +24,7 @@ describe('subjectProblem', () => {
     for (const type of COMMIT_TYPES) assert.equal(subjectProblem(`${type}: do it`), null, type);
     assert.equal(subjectProblem('fix(work): the list reads layout 5'), null);
     assert.equal(subjectProblem('feat(views)!: the Meetings view drops a meeting'), null);
-    assert.equal(subjectProblem('chore(main): release teamrig-pane 0.76.0'), null);
+    assert.equal(subjectProblem('chore(main): release teamrig-ui 0.76.0'), null);
   });
 
   it('refuses the old area-only subject, an unknown type, a missing space and an empty what', () => {
@@ -56,7 +56,7 @@ describe('checkCommitSubjects', () => {
   });
 
   it('checks the head commit alone when the run has no base, as a run by hand on the release pull request', async () => {
-    const git = new FakeGit({ [logKey('abc~1..abc')]: logOf([['c'.repeat(40), 'chore(main): release teamrig-pane 0.76.0']]) });
+    const git = new FakeGit({ [logKey('abc~1..abc')]: logOf([['c'.repeat(40), 'chore(main): release teamrig-ui 0.76.0']]) });
     const { code, lines } = await run(undefined, 'abc', git);
     assert.equal(code, EXIT_CLEAN);
     assert.deepEqual(lines, ['commit-subjects: 1 commit(s) in abc~1..abc, each subject <type>(<area>): <what>']);

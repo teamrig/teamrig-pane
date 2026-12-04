@@ -17,11 +17,11 @@ describe('outOf', () => {
 
 describe('versionOf', () => {
   it('reads the version the manifest names', () => {
-    assert.equal(versionOf('{ "name": "teamrig-pane", "version": "0.77.0" }'), '0.77.0');
+    assert.equal(versionOf('{ "name": "teamrig-ui", "version": "0.77.0" }'), '0.77.0');
   });
 
   it('refuses a manifest that names none, or one that is no text', () => {
-    for (const manifest of ['{ "name": "teamrig-pane" }', '{ "version": 77 }', 'null', '"0.77.0"']) {
+    for (const manifest of ['{ "name": "teamrig-ui" }', '{ "version": 77 }', 'null', '"0.77.0"']) {
       assert.throws(() => versionOf(manifest), /^Error: the plugin manifest names no version$/, manifest);
     }
   });

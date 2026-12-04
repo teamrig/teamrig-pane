@@ -12,7 +12,7 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 /** The real tsc, manifest, child and screen; the run's steps and their failures are dev.ts's, tested there. */
 const PORTS: DevPorts = {
   emit: emitUi,
-  manifest: (root) => readFileSync(join(root, 'plugins', 'teamrig-pane', '.claude-plugin', 'plugin.json'), 'utf8'),
+  manifest: (root) => readFileSync(join(root, 'plugins', 'teamrig-ui', '.claude-plugin', 'plugin.json'), 'utf8'),
   start: (run, env) => spawnSync(run.command, run.args, { cwd: run.cwd, env, stdio: 'inherit' }),
   log: console.log.bind(console),
   warn: console.error.bind(console),

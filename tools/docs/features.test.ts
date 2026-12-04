@@ -20,7 +20,7 @@ describe('renderFeatures', () => {
   it('names the picture for screen readers: role, aria-label and a matching title', () => {
     const label = root.attributes.get('aria-label') ?? '';
     assert.equal(root.attributes.get('role'), 'img');
-    assert.ok(label.startsWith('What teamrig-pane does for you: Your tasks, always in view. Docked beside the conversation, '), label);
+    assert.ok(label.startsWith('What teamrig-ui does for you: Your tasks, always in view. Docked beside the conversation, '), label);
     assert.ok(label.endsWith('Fast, and costs no tokens. It reads files, never the model, and only when they change.'), label);
     assert.equal(textOf(places.find((place) => place.element.name === 'title')?.element ?? ''), label);
   });

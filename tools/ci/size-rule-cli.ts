@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { DEFAULT_COMMITS } from '../../plugins/teamrig-pane/hooks/core/config/defaults.ts';
+import { DEFAULT_COMMITS } from '../../plugins/teamrig-ui/hooks/core/config/defaults.ts';
 import { createGit } from '../lib/git.ts';
 import { runMain } from '../lib/run-main.ts';
 import { revisionsFromGithubEnv, type Revisions } from './github-range.ts';

@@ -95,7 +95,7 @@ jobs:
 
   core-sync:
     name: hooks/core matches the teamrig pin
-    # Fails when plugins/teamrig-pane/hooks/core differs from teamrig's read modules at the commit
+    # Fails when plugins/teamrig-ui/hooks/core differs from teamrig's read modules at the commit
     # scripts/teamrig-pin.json names, or when a format number there trails teamrig main's (see
     # CONTRIBUTING.md). teamrig is public, so it is checked out with no token and a fork's pull request
     # runs this job too; it installs nothing and runs only the repo's own sync script.
@@ -116,9 +116,9 @@ jobs:
         with:
           node-version: 24
       - run: node --disable-warning=ExperimentalWarning scripts/sync-core.ts --teamrig ../../teamrig-src --check
-        working-directory: plugins/teamrig-pane
+        working-directory: plugins/teamrig-ui
       - run: node --disable-warning=ExperimentalWarning scripts/sync-core.ts --teamrig ../../teamrig-src --formats
-        working-directory: plugins/teamrig-pane
+        working-directory: plugins/teamrig-ui
 
   test:
     name: test (${{ matrix.os }}, node ${{ matrix.node }})
@@ -163,7 +163,7 @@ jobs:
           CLAUDE_CONFIG_DIR: ${{ runner.temp }}/claude-home/.claude
         run: |
           node -e "require('node:fs').mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true })"
-          claude plugin test plugins/teamrig-pane
+          claude plugin test plugins/teamrig-ui
 
   summary:
     name: every check passed

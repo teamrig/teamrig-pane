@@ -7,15 +7,15 @@ import { checkDocs, type DocFile } from './doc-check.ts';
 import { descriptionOf, frontmatterOf } from './skill-front.ts';
 
 /**
- * The LLM guide (the plugin's teamrig-pane-guide skill) and the root llms.txt, held to the code: every form of the
+ * The LLM guide (the plugin's teamrig-ui-guide skill) and the root llms.txt, held to the code: every form of the
  * command, every key, variable, setting and limit the guide names is the one the pane's hooks hold, each documented
  * once; the requirements match the CI pins; and every link resolves. The hooks run in Claude Code's runtime, which
  * node cannot load, so their constants are read from the source text.
  */
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const PLUGIN = 'plugins/teamrig-pane';
-const SKILL_NAME = 'teamrig-pane-guide';
+const PLUGIN = 'plugins/teamrig-ui';
+const SKILL_NAME = 'teamrig-ui-guide';
 const GUIDE = `${PLUGIN}/skills/${SKILL_NAME}`;
 const BLOB = 'https://github.com/GeneralA6/teamrig-pane/blob/main/';
 const TEAMRIG_GUIDE = 'https://github.com/GeneralA6/teamrig/blob/main/plugins/teamrig/skills/teamrig-guide/SKILL.md';
@@ -227,7 +227,7 @@ describe('llms.txt', () => {
       guide.filter((doc) => !llms.text.includes(`${BLOB}${doc.path})`)).map((doc) => doc.path),
       [],
     );
-    const missing = Array.from(llms.text.matchAll(/https:\/\/github\.com\/GeneralA6\/teamrig-pane\/blob\/main\/([^)\s#]+)/g), (match) => match[1] ?? '').filter(
+    const missing = Array.from(llms.text.matchAll(/https:\/\/github\.com\/GeneralA6\/teamrig-ui\/blob\/main\/([^)\s#]+)/g), (match) => match[1] ?? '').filter(
       (path) => !existsSync(join(ROOT, path)),
     );
     assert.deepEqual(missing, []);

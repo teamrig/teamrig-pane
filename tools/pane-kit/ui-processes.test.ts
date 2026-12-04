@@ -2,8 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { SpawnChunk, SpawnEnd, SpawnStream } from '../../plugins/teamrig-pane/hooks/spawn-stream.ts';
-import { Processes } from '../../plugins/teamrig-pane/ui/processes.ts';
+import type { SpawnChunk, SpawnEnd, SpawnStream } from '../../plugins/teamrig-ui/hooks/spawn-stream.ts';
+import { Processes } from '../../plugins/teamrig-ui/ui/processes.ts';
 
 // The dedicated UI's process port runs real programs, so a plugin spec (which also runs under the engine's runner,
 // with no `node:` module) cannot hold it: these run `node` children.
@@ -39,7 +39,7 @@ describe('the programs the UI runs', () => {
 
   it('rejects a program that cannot start, and an empty command', async () => {
     const processes = new Processes();
-    await assert.rejects(processes.run(['teamrig-pane-no-such-program'], { timeoutMs: TIMEOUT_MS }), /ENOENT/);
+    await assert.rejects(processes.run(['teamrig-ui-no-such-program'], { timeoutMs: TIMEOUT_MS }), /ENOENT/);
     await assert.rejects(processes.run([], { timeoutMs: TIMEOUT_MS }), /no program to run/);
   });
 
@@ -96,7 +96,7 @@ describe('the programs the UI follows', () => {
 
   it('rejects the first pull of a program that cannot start, and of an empty command', async () => {
     const processes = new Processes();
-    await assert.rejects(processes.spawn(['teamrig-pane-no-such-program'], {}).next(), /ENOENT/);
+    await assert.rejects(processes.spawn(['teamrig-ui-no-such-program'], {}).next(), /ENOENT/);
     await assert.rejects(processes.spawn([], {}).next(), /no program to run/);
   });
 

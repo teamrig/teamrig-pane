@@ -56,7 +56,7 @@ describe('commit-subjects cli', () => {
 
   it('checks the head commit alone on a run by hand, which names no base', () => {
     commit("core: older, not this run's");
-    const head = commit('chore(main): release teamrig-pane 1.0.0');
+    const head = commit('chore(main): release teamrig-ui 1.0.0');
     const event = join(repo.outside, 'event.json');
     writeFileSync(event, JSON.stringify({}));
     const result = repo.run(CLI, ['--github'], { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: event, GITHUB_SHA: head });

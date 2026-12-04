@@ -10,7 +10,7 @@ import { EXIT_FINDINGS } from '../lib/exit.ts';
 import type { UiArchive } from '../ui-archive/archive.ts';
 import { builtArchive, versionOf } from '../ui-archive/build.ts';
 import type { Emitted } from '../ui-archive/emit.ts';
-import { SPEAKS } from '../../plugins/teamrig-pane/hooks/interface.ts';
+import { SPEAKS } from '../../plugins/teamrig-ui/hooks/interface.ts';
 
 /** Where the build is written, under `.tmp/`, which git ignores; emptied at each run, so no stale script stays. */
 export const DEV_OUT = '.tmp/ui-dev';
