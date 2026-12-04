@@ -4,9 +4,8 @@
 // own host (the dock's: claude-code-version.ts), with the line only it can word.
 import type { RequirementProblem, Version } from '../types'
 import { messageOf } from './errors'
+import { PLUGIN } from './identity'
 import { single, type Block } from './rows'
-
-export const PLUGIN = 'teamrig-pane'
 
 /** What a program that started answers. The git check reads none of it: any exit code means git started. */
 export interface RunResult {
