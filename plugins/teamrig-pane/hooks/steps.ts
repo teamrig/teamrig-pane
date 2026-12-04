@@ -33,6 +33,7 @@ export type ViewLives = {
   readonly teaming: Refreshes | null
   readonly scheduling: Refreshes | null
   readonly tallying: Refreshes | null
+  readonly replying: Refreshes | null
 }
 
 /**
@@ -115,6 +116,7 @@ export async function switchView(store: PaneStore, target: PaneView, lives: View
     await lives.scheduling?.refresh()
   }
   if (target === 'stats') await lives.tallying?.refresh()
+  if (target === 'replies') await lives.replying?.refresh()
 }
 
 /** A press on a conversation in the Log view's list opens its page, read now, at its end: the newest lines are last. */

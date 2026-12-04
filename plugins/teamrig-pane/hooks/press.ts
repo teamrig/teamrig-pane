@@ -20,6 +20,7 @@ import {
   openFile,
   openInbox,
   openPage,
+  pickReplies,
   pickStats,
   submitChanges,
   submitLog,
@@ -33,14 +34,14 @@ import {
   type ReadsFile,
   type TogglesDiff,
 } from './presses'
-import type { ActPress, InboxPress, StatsPress } from './rows'
+import type { ActPress, InboxPress, RepliesPress, StatsPress } from './rows'
 import { clearSearch, focusFind, go, openConversation, showMode, switchView, type MoveFocus, type ViewLives } from './steps'
 
 /**
  * A press in the body: a task's card opened or closed (`card`), a task's page (`page`), a reference file's (`file`)
  * or an inbox's (`inbox`), each with `from`, the key of the element it was pressed in, for back to land on; a Teams
  * tab key drawn inside a row (`team-key`); the session a tab tied to none ties to (`pin`); a meeting card's press
- * (`meeting`); a session row's act (`session-act`); a task card's owner act (`act`); a Stats tab pick (`stats`); a
+ * (`meeting`); a session row's act (`session-act`); a task card's owner act (`act`); a Stats tab pick (`stats`); a Replies tab pick (`replies`); a
  * heading that opens or closes what is under it (`fold`); a conversation's Log page (`log`); a Changes file's diff
  * opened or closed (`diff`).
  *
@@ -76,6 +77,7 @@ export type Press =
   | { readonly kind: 'session-act'; readonly press: SessionPress }
   | { readonly kind: 'act'; readonly act: ActPress }
   | { readonly kind: 'stats'; readonly press: StatsPress }
+  | { readonly kind: 'replies'; readonly press: RepliesPress }
   | { readonly kind: 'fold'; readonly key: string }
   | { readonly kind: 'log'; readonly read: LogRead }
   | { readonly kind: 'diff'; readonly key: string }
@@ -143,6 +145,8 @@ export function pressOfPiece(piece: PressPiece, from: string): Press {
       return { kind: 'act', act: piece.acts }
     case 'stats':
       return { kind: 'stats', press: piece.stats }
+    case 'replies':
+      return { kind: 'replies', press: piece.replies }
   }
 }
 
@@ -219,6 +223,8 @@ export async function runPress(press: Press, deps: PressDeps): Promise<void> {
       return deps.acting?.press(press.act.press, press.act.task)
     case 'stats':
       return pickStats(store, press.press, deps.lives)
+    case 'replies':
+      return pickReplies(store, press.press, deps.lives)
     case 'fold':
       return fold(store, press.key, deps.shown, deps.place)
     case 'log':
