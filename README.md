@@ -63,7 +63,7 @@ Docked, its title and controls stay put while the list scrolls under them, a scr
   back and forward (`b`, `f`) and a trail of where you went. In the dock a card ends in `[Note]`, which sends what you
   type to the task's session through `teamrig owner note`, and `[Next]`, which shows what `teamrig owner next` would
   do and, once confirmed, puts the task atop its session's list.
-- **Find:** in the Tasks view the dock shows a Find field under its Tasks, Changes, Conversations, Inbox, Teams, Meetings and Stats switch (`s` or a click puts the cursor in it) that lists, as you type, the
+- **Find:** in the Tasks view the dock shows a Find field under its Tasks, Changes, Conversations, Inbox, Teams, Meetings, Stats and Replies switch (`s` or a click puts the cursor in it) that lists, as you type, the
   tasks the pane holds whose id, title, owner, goals, note, evidence or ref match your words, the matches underlined; Enter opens the top one's page.
   On the Inbox view the same field finds lines by sender or words, over the Conversations list conversations by their
   tasks, how they opened or their session, on the Changes view changed files by path, repo or branch, and on the Teams
@@ -99,7 +99,10 @@ Docked, its title and controls stay put while the list scrolls under them, a scr
   30, 90 or 180 days, a year or all: Health tiles in green, amber and red, then the flow of work (opened, closed, net, the active
   tasks by day, a burn-up and the cumulative flow), then Bottlenecks, New work, Speed, Delays, Waits, Bugs and People, each a
   section a press folds or opens, its header the numbers at a glance.
-  Press the switch, or `t`, `d`, `g`, `u`, `e`, `j` and `r` while the pane holds the keyboard.
+- **Replies:** the replies the team owes on its trackers (security reports, bugs, pull requests, comments, feature
+  asks), first due first, the session's own or the team's: each one's kind, a link to its thread, its title, its author,
+  who answers it, and when it is due, red once passed.
+  Press the switch, or `t`, `d`, `g`, `u`, `e`, `j`, `r` and `x` while the pane holds the keyboard.
 
 ## How it reads teamrig
 
