@@ -155,8 +155,11 @@ describe('release-please-config.json', () => {
   const config = readRecord('release-please-config.json');
   const root = recordField(recordField(config, 'packages') ?? {}, '.') ?? {};
 
-  it("raises the version in plugin.json, the pane's one version file", () => {
-    assert.deepEqual(root['extra-files'], [{ type: 'json', path: 'plugins/teamrig-ui/.claude-plugin/plugin.json', jsonpath: '$.version' }]);
+  it("raises the version in plugin.json, and in the teamrig-pane copy's, which npm run check holds equal to it (T2780)", () => {
+    assert.deepEqual(root['extra-files'], [
+      { type: 'json', path: 'plugins/teamrig-ui/.claude-plugin/plugin.json', jsonpath: '$.version' },
+      { type: 'json', path: 'plugins/teamrig-pane/.claude-plugin/plugin.json', jsonpath: '$.version' },
+    ]);
   });
 
   it('tags main teamrig-ui-v<version>, leaving v<version> to a published build an install can pin', () => {

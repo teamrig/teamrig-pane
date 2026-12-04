@@ -12,7 +12,8 @@
       "bump-minor-pre-major": true,
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
-        { "type": "json", "path": "plugins/teamrig-ui/.claude-plugin/plugin.json", "jsonpath": "$.version" }
+        { "type": "json", "path": "plugins/teamrig-ui/.claude-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "plugins/teamrig-pane/.claude-plugin/plugin.json", "jsonpath": "$.version" }
       ]
     }
   }
