@@ -2,7 +2,7 @@
 // the home's .claude; the first teamrig install whose dist/cli/main.js is there; else the one beside the teamrig command
 // on the PATH (issue #119); why neither is, as one line.
 import { describe, expect, test } from 'claude-code/testing'
-import { CliHolder, cliArgv, findTeamrigCli, fixedCli, UI_LOOKUPS, pathFolders, pluginListPath, teamrigInstalls, type CliFiles } from '../hooks/teamrig-cli'
+import { CliHolder, claudeConfigFolder, cliArgv,findTeamrigCli, fixedCli, UI_LOOKUPS, pathFolders, pluginListPath, teamrigInstalls, type CliFiles } from '../hooks/teamrig-cli'
 
 const HOME = 'D:\\profile'
 const LIST = 'D:/profile/.claude/plugins/installed_plugins.json'
@@ -38,10 +38,18 @@ function listOf(plugins: Record<string, unknown>): string {
 
 describe('pluginListPath', () => {
   test('CLAUDE_CONFIG_DIR wins over the home; slashes are made forward and a blank one is no folder', () => {
-    expect(pluginListPath({ configDir: 'D:\\claude\\', home: HOME, path: undefined })).toBe('D:/claude/plugins/installed_plugins.json')
-    expect(pluginListPath({ configDir: '  ', home: HOME, path: undefined })).toBe(LIST)
-    expect(pluginListPath({ configDir: undefined, home: HOME, path: undefined })).toBe(LIST)
-    expect(pluginListPath({ configDir: undefined, home: ' ', path: undefined })).toBe(null)
+    expect(pluginListPath({ configDir: 'D:\\claude\\', home: HOME })).toBe('D:/claude/plugins/installed_plugins.json')
+    expect(pluginListPath({ configDir: '  ', home: HOME })).toBe(LIST)
+    expect(pluginListPath({ configDir: undefined, home: HOME })).toBe(LIST)
+    expect(pluginListPath({ configDir: undefined, home: ' ' })).toBe(null)
+  })
+})
+
+describe('claudeConfigFolder', () => {
+  test('is CLAUDE_CONFIG_DIR, else the home .claude, with no trailing slash; null with neither', () => {
+    expect(claudeConfigFolder({ configDir: 'D:\\claude\\', home: HOME })).toBe('D:/claude')
+    expect(claudeConfigFolder({ configDir: undefined, home: HOME })).toBe('D:/profile/.claude')
+    expect(claudeConfigFolder({ configDir: '', home: undefined })).toBe(null)
   })
 })
 

@@ -41,12 +41,18 @@ function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Claude Code's plugin list: under CLAUDE_CONFIG_DIR when it is set, else under the home's `.claude`; null with neither. */
-export function pluginListPath(env: CliEnv): string | null {
+/** Claude Code's config folder: CLAUDE_CONFIG_DIR when it is set, else the home's `.claude`; null with neither. */
+export function claudeConfigFolder(env: Pick<CliEnv, 'configDir' | 'home'>): string | null {
   const configDir = env.configDir?.trim()
-  if (configDir !== undefined && configDir !== '') return `${slashed(configDir)}/${PLUGIN_LIST}`
+  if (configDir !== undefined && configDir !== '') return slashed(configDir)
   const home = env.home?.trim()
-  return home === undefined || home === '' ? null : `${slashed(home)}/.claude/${PLUGIN_LIST}`
+  return home === undefined || home === '' ? null : `${slashed(home)}/.claude`
+}
+
+/** Claude Code's plugin list, under its config folder; null with no folder to name. */
+export function pluginListPath(env: Pick<CliEnv, 'configDir' | 'home'>): string | null {
+  const folder = claudeConfigFolder(env)
+  return folder === null ? null : `${folder}/${PLUGIN_LIST}`
 }
 
 /** Each teamrig install's folder the plugin list names, in its order, slashes made forward; none in a list it cannot read. */
