@@ -415,10 +415,10 @@ export type RequirementProblem =
 /**
  * What the pane's body shows, picked with the switch over it: the register's tasks, the session's git changes
  * (hooks/changes.ts), the team sessions' prompts and replies (hooks/turn-log.ts), the session's inbox lines
- * (hooks/inbox.ts), the team tree (hooks/team.ts), the team's meetings (hooks/meetings.ts), or the registers' numbers
- * (hooks/stats-source.ts).
+ * (hooks/inbox.ts), the team tree (hooks/team.ts), the team's meetings (hooks/meetings.ts), the registers' numbers
+ * (hooks/stats-source.ts), or the replies owed on the team's trackers (hooks/replies-source.ts).
  */
-export type PaneView = 'tasks' | 'changes' | 'log' | 'inbox' | 'team' | 'meetings' | 'stats'
+export type PaneView = 'tasks' | 'changes' | 'log' | 'inbox' | 'team' | 'meetings' | 'stats' | 'replies'
 
 /**
  * A team folder a tab could not show the read of: its team id, why, and whether the tab draws the team as it last read
@@ -1094,15 +1094,19 @@ export type PaneState = {
   statsToggled: readonly string[]
   /** The Done page's days, groups and `n more` rows the person flipped against their default (hooks/done-rows.ts), by key. */
   doneToggled: readonly string[]
+  /** The replies owed the Replies tab shows (hooks/replies-source.ts), as last read. */
+  replies: RepliesView
+  /** Whose replies the Replies tab lists, as its scope row's press picked; null until one does (hooks/replies-source.ts scopeOf). */
+  repliesScope: RepliesScope | null
 }
 
 /**
  * The keys the dock keeps under shape tags (hooks/register.tsx SNAPSHOT_SHAPE, CARDS_SHAPE, CHANGES_SHAPE, KNOWN_SHAPE,
  * NAV_SHAPE, FILES_SHAPE, DIFFS_SHAPE, COPIES_SHAPE, LOG_SHAPE, RING_SHAPE, SETUP_SHAPE, SCROLL_SHAPE, TEAM_SHAPE,
- * MEETINGS_SHAPE, STATS_SHAPE), so a reload never draws a value an older pane wrote: the snapshot, the open cards, the
- * changes, the known repos, the places, the pages' details and the file pages' reads, the open diffs, the outside
- * files' copies, the Log view's list and page, the focus ring's landings, the setup, the body's window, the team tree,
- * the meetings and the Stats tab's numbers.
+ * MEETINGS_SHAPE, STATS_SHAPE, REPLIES_SHAPE), so a reload never draws a value an older pane wrote: the snapshot, the
+ * open cards, the changes, the known repos, the places, the pages' details and the file pages' reads, the open diffs,
+ * the outside files' copies, the Log view's list and page, the focus ring's landings, the setup, the body's window, the
+ * team tree, the meetings, the Stats tab's numbers and the replies owed.
  */
 export type ShapedPaneKey =
   | 'snapshot'
@@ -1123,6 +1127,7 @@ export type ShapedPaneKey =
   | 'teamTree'
   | 'meetings'
   | 'stats'
+  | 'replies'
 
 declare module 'claude-code' {
   interface PluginState {

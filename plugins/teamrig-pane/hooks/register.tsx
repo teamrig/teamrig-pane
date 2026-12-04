@@ -64,6 +64,7 @@ import {
   NO_PREVIOUS,
   NO_TEAM_LOG,
   NO_TEAM_MEETINGS,
+  NO_TEAM_REPLIES,
   NO_TEAM_STATS,
   NO_TEAM_TREE,
   NOT_SETTING_UP,
@@ -126,6 +127,7 @@ import { LiveMeetings } from './meetings'
 import { OwnerActs } from './owner-acts'
 import { NoteHold } from './note-hold'
 import { SessionActs } from './session-acts'
+import { LiveReplies, scopeOf } from './replies-source'
 import { LiveStats } from './stats-source'
 import { CliHolder, findTeamrigCli } from './teamrig-cli'
 import { themeOf } from './theme'
@@ -246,6 +248,11 @@ const statsList = atom({ plugin: 'teamrig-pane', key: 'statsList' } as const, IN
 const statsFrom = atom({ plugin: 'teamrig-pane', key: 'statsFrom' } as const, INITIAL_STATE.statsFrom)
 /** The Stats tab's sections the person opened or closed against their default (stats-rows.ts isSectionOpen), by key: a press on a header flips one. */
 const statsToggled = atom({ plugin: 'teamrig-pane', key: 'statsToggled' } as const, INITIAL_STATE.statsToggled)
+/** The Replies tab's rows (replies-source.ts), kept under a shape tag too (see SNAPSHOT_SHAPE): bump it when RepliesView or ReplyRow changes shape. */
+const REPLIES_SHAPE = 'replies-v1'
+const replies = atom({ plugin: 'teamrig-pane', key: 'replies' } as const, INITIAL_STATE.replies, { shape: REPLIES_SHAPE })
+/** The Replies tab's scope as a press on its scope row picked it: none until then, which reads the role's default (scopeOf). */
+const repliesScope = atom({ plugin: 'teamrig-pane', key: 'repliesScope' } as const, INITIAL_STATE.repliesScope)
 /** The Done page's days, groups and `n more` rows the person flipped against their default (done-rows.ts), by key. */
 const doneToggled = atom({ plugin: 'teamrig-pane', key: 'doneToggled' } as const, INITIAL_STATE.doneToggled)
 /** What the last press on a Teams tab session row ([Meet], [Wake]) answered (session-acts.ts): cleared at each session start and each switch to the tab. */
@@ -301,6 +308,8 @@ function atomStore($: Context): PaneStore {
     statsList: { read: () => read($, statsList), update: change => update($, statsList, change) },
     statsFrom: { read: () => read($, statsFrom), update: change => update($, statsFrom, change) },
     statsToggled: { read: () => read($, statsToggled), update: change => update($, statsToggled, change) },
+    replies: { read: () => read($, replies), update: change => update($, replies, change) },
+    repliesScope: { read: () => read($, repliesScope), update: change => update($, repliesScope, change) },
     doneToggled: { read: () => read($, doneToggled), update: change => update($, doneToggled, change) },
   }
   return {
@@ -555,6 +564,8 @@ export const register: Register = on => {
   let scheduling: LiveMeetings | null = null
   /** Folds the Stats tab's numbers from the registers' history again while it shows; set when the session starts, null with no team or no register. */
   let tallying: LiveStats | null = null
+  /** Reads the replies the team owes again while the Replies tab shows; set when the session starts, null with no team. */
+  let replying: LiveReplies | null = null
   /** Runs the teamrig CLI on a Teams tab session row's press ([Meet], [Wake]); set when the session starts, null with no team. */
   let pressing: SessionActs | null = null
   /** Runs the owner's Note and Next on a task's card; set when the session starts, null with no team. */
@@ -576,7 +587,7 @@ export const register: Register = on => {
   /** A reference file as its page reads it (ref-file.ts). With no reader yet it says there was no folder to look in. */
   const readFile: ReadsFile = file => (refFiles === null ? Promise.resolve({ kind: 'missing', tried: [] }) : refFiles.read(file))
   /** The readers a view switch refreshes, as the session's start last set them: read at the press. */
-  const livesNow = (): ViewLives => ({ sizer, tracked, logging, teaming, scheduling, tallying })
+  const livesNow = (): ViewLives => ({ sizer, tracked, logging, teaming, scheduling, tallying, replying })
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -592,6 +603,7 @@ export const register: Register = on => {
     teaming?.stop()
     scheduling?.stop()
     tallying?.stop()
+    replying?.stop()
     watch?.stop()
     // A filter is a look for the moment, never kept: a new session, or a hot reload, lists every task again.
     await update($, barFilter, () => null)
@@ -658,6 +670,7 @@ export const register: Register = on => {
       teaming?.stop()
       scheduling?.stop()
       tallying?.stop()
+      replying?.stop()
       const registerAt: { paths: RegisterPaths; settings: TeamSettings } | { missing: string } =
         places.kind === 'found' ? { paths: registerPaths(places.dirs), settings: places.settings } : { missing: places.problem }
       const teamFiles = places.kind === 'found' ? places.team : null
@@ -829,6 +842,25 @@ export const register: Register = on => {
             )
       tallying = statsLive
       if (statsLive === null) await update($, stats, () => NO_TEAM_STATS)
+      // teamrig keeps the replies owed (`teamrig read replies`); the tab reads the session's own, the lead's the team's.
+      const repliesLive =
+        teamFiles === null
+          ? null
+          : new LiveReplies(cli, {
+              run: (argv, timeoutMs) => run(argv, { cwd: e.cwd, timeoutMs }),
+              conversation: () => $.session.id(),
+              session: async () => (await read($, snapshot)).area,
+              isShown: async () => (await read($, view)) === 'replies' && (await read($, size)) !== 'minimized',
+              scope: async () => {
+                const { area, leads } = await read($, snapshot)
+                return scopeOf(await read($, repliesScope), area, leads?.lead ?? null)
+              },
+              publish: async shown => {
+                await update($, replies, () => shown)
+              },
+            })
+      replying = repliesLive
+      if (repliesLive === null) await update($, replies, () => NO_TEAM_REPLIES)
       // `teamrig meet` finds the team from the tab's folder, the team whose register the pane reads.
       pressing =
         teamFiles === null
@@ -860,6 +892,7 @@ export const register: Register = on => {
       teamLive?.startTimers((ms, fn) => $.clock.every(ms, fn))
       meetingsLive?.startTimers((ms, fn) => $.clock.every(ms, fn))
       statsLive?.startTimers((ms, fn) => $.clock.every(ms, fn))
+      repliesLive?.startTimers((ms, fn) => $.clock.every(ms, fn))
     }
     sizer = new PaneSizer({
       load: () => $.store.get(SIZE_KEY),
@@ -948,6 +981,7 @@ export const register: Register = on => {
       teaming = null
       scheduling = null
       tallying = null
+      replying = null
       pressing = null
       acting = null
       await update($, logList, () => NO_TEAM_LOG)
@@ -956,6 +990,7 @@ export const register: Register = on => {
       await update($, teamTree, () => NO_TEAM_TREE)
       await update($, meetings, () => NO_TEAM_MEETINGS)
       await update($, stats, () => NO_TEAM_STATS)
+      await update($, replies, () => NO_TEAM_REPLIES)
       const watching = new SetupWatch(
         {
           find: findHere,
