@@ -45,6 +45,13 @@ export interface Rewrite {
 export const REWRITES: readonly Rewrite[] = [
   { file: '.claude-plugin/plugin.json', from: `"name": "${NEW_NAME}"`, to: `"name": "${OLD_NAME}"`, count: 'one' },
   { file: 'hooks/identity.ts', from: `export const PLUGIN = '${NEW_NAME}'`, to: `export const PLUGIN = '${OLD_NAME}'`, count: 'one' },
+  // The copy stands down when teamrig-ui is loaded beside it, so a person with both gets one dock (hooks/successor.ts).
+  {
+    file: 'hooks/identity.ts',
+    from: 'export const SUCCESSOR: string | null = null',
+    to: `export const SUCCESSOR: string | null = '${NEW_NAME}'`,
+    count: 'one',
+  },
   { file: 'hooks/register.tsx', from: `{ plugin: '${NEW_NAME}', key: `, to: `{ plugin: '${OLD_NAME}', key: `, count: 'every' },
   { file: 'types/index.d.ts', from: `'${NEW_NAME}': {`, to: `'${OLD_NAME}': {`, count: 'one' },
 ];

@@ -3,3 +3,9 @@
 
 /** The plugin's name in its marketplace. */
 export const PLUGIN = 'teamrig-pane'
+
+/**
+ * The plugin this one stands down for when both are loaded (successor.ts): none here; the teamrig-pane copy names
+ * teamrig-ui, written in by tools/release/old-name.ts.
+ */
+export const SUCCESSOR: string | null = 'teamrig-ui'
