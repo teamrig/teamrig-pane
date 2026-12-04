@@ -65,8 +65,11 @@ class HookedClone {
     writeFileSync(this.log, '');
   }
 
-  /** The variables of a run with teamrig on PATH or not, and the `teamrig secrets` subcommand that refuses, if any. */
-  env(teamrig: boolean, refuse?: 'staged' | 'message' | 'pushed'): Record<string, string | undefined> {
+  /**
+   * The variables of a run with teamrig on PATH or not, and the teamrig subcommand that fails, if any: a `teamrig
+   * secrets` one, or `commit` for `teamrig stamp commit`.
+   */
+  env(teamrig: boolean, refuse?: 'staged' | 'message' | 'pushed' | 'commit'): Record<string, string | undefined> {
     const path = pathWithoutTeamrig();
     return { PATH: teamrig ? `${this.bin}${delimiter}${path}` : path, HOOK_LOG: this.log, REFUSE: refuse };
   }
@@ -114,6 +117,7 @@ describe('the repo git hooks', () => {
         'scrub --staged',
         `dco --message ${MESSAGE_FILE}`,
         `teamrig secrets message ${MESSAGE_FILE}`,
+        `teamrig stamp commit ${MESSAGE_FILE}`,
         `scrub --message ${MESSAGE_FILE}`,
       ]);
       const pushed = clone.push(clone.env(true));
@@ -135,6 +139,15 @@ describe('the repo git hooks', () => {
       assert.notEqual(clone.commit(clone.env(true, 'message')).status, 0);
       assert.deepEqual(clone.calls(), ['teamrig secrets staged', 'scrub --staged', `dco --message ${MESSAGE_FILE}`, `teamrig secrets message ${MESSAGE_FILE}`]);
       assert.equal(clone.repo.gitWith({}, 'rev-parse', '-q', '--verify', 'HEAD').status, 1);
+    });
+  });
+
+  it('still commit, and scrub the message, when the commit stamp fails', () => {
+    withClone((clone) => {
+      const committed = clone.commit(clone.env(true, 'commit'));
+      assert.equal(committed.status, 0, committed.stderr);
+      assert.deepEqual(clone.calls().slice(-2), [`teamrig stamp commit ${MESSAGE_FILE}`, `scrub --message ${MESSAGE_FILE}`]);
+      assert.equal(clone.repo.gitWith({}, 'rev-parse', '-q', '--verify', 'HEAD').status, 0);
     });
   });
 
