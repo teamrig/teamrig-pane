@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DISK_CLI_FILES, DISK_FILES, isMissing } from '../../plugins/teamrig-pane/ui/disk.ts';
+import { DISK_CLI_FILES, DISK_FILES, isMissing } from '../../plugins/teamrig-ui/ui/disk.ts';
 
 // The dedicated UI's disk port reads real files, so a plugin spec (which also runs under the engine's runner, with no
 // `node:` module) cannot hold it: these read a temporary folder.

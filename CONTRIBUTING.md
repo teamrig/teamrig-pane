@@ -35,7 +35,7 @@ the rules that apply on every turn, and the project skills in `.claude/skills/` 
 - When a step in a skill turns out wrong, fix the skill in the same pull request.
 
 ## Contributor License Agreement (CLA)
-teamrig-pane is licensed under the [Apache License 2.0](LICENSE), and the agreement does not change that. Before a
+teamrig-ui is licensed under the [Apache License 2.0](LICENSE), and the agreement does not change that. Before a
 pull request is merged, its author signs the teamrig Individual Contributor License Agreement, which grants the
 maintainer the rights to use the contribution in the teamrig projects. One agreement covers both teamrig/teamrig and
 teamrig/teamrig-pane.
@@ -59,9 +59,9 @@ The `commit-msg` hook and the local gate both reject a commit without it.
 Every change ships tests, so the next change cannot break it unnoticed:
 - A new behaviour gets a test that would fail without it. A bug fix gets a regression test that
   fails on the old code: run it before the fix and watch it fail.
-- The plugin's tests live in `plugins/teamrig-pane/tests/` and run under Claude Code's plugin test
+- The plugin's tests live in `plugins/teamrig-ui/tests/` and run under Claude Code's plugin test
   runner, in the environment the plugin's hooks run in, with the engine's fakes for files, git, the
-  clock and the store: `npm run pane-test` (`claude plugin test plugins/teamrig-pane`). That runner
+  clock and the store: `npm run pane-test` (`claude plugin test plugins/teamrig-ui`). That runner
   refuses a dynamic `import()`, so a plugin script that acts only when imported (the golden capture's
   `node --import` clock preload) is tested under node in `tools/pane-scripts/`.
 - The repository tools' tests live beside the code as `<name>.test.ts` under `tools/` (`node:test`):
@@ -73,8 +73,8 @@ Every change ships tests, so the next change cannot break it unnoticed:
 - The hooks are a view model any front end can draw, so only the Claude Code dock's own files import
   the engine's module, `claude-code`. `tools/ci/engine-boundary.ts` lists them and
   `tools/ci/engine-boundary.test.ts` (in `npm test`) fails on any other hooks file that does: give
-  it one of the pane's own types (`plugins/teamrig-pane/types/index.d.ts`), or keep the engine's part
-  in a file on the list. The dedicated UI (`plugins/teamrig-pane/ui/`) is held from the other side by
+  it one of the pane's own types (`plugins/teamrig-ui/types/index.d.ts`), or keep the engine's part
+  in a file on the list. The dedicated UI (`plugins/teamrig-ui/ui/`) is held from the other side by
   the same test: it runs in any terminal with no engine, so none of its files imports `claude-code`
   or one of the dock's files; what both front ends need goes in a hooks file off the list.
 - The dedicated UI leaves the repository as one file, `teamrig-ui.json`: `npm run ui:archive` emits
@@ -99,7 +99,7 @@ hooks, tests and scripts under `tsconfig.pane.json`), coverage, the plugin test 
 scrub. Its coverage gate (`npm run coverage`) runs the tools tests and the plugin's `*.test.ts` under
 node, with `tools/pane-kit/` standing in for the engine (`claude-code/testing` and the plugin's `.ts`
 import paths), and measures both. It fails when any of those tests fails or is skipped, a source file
-under `tools/` or `plugins/teamrig-pane/` is loaded by no test, or a file, or either folder's total,
+under `tools/` or `plugins/teamrig-ui/` is loaded by no test, or a file, or either folder's total,
 falls below the floors in `tools/ci/coverage.json`. That file names, each with its reason, the code
 it does not measure: `hooks/core/` (vendored; teamrig measures it), the files no node test can load
 yet, and the plugin tests only the engine can run. Never lower a floor or add an entry to pass a
@@ -156,7 +156,7 @@ or the pinned Claude Code release shows is CI's to catch, on the pull request.
 - Nothing is pushed to `main` directly, and release tags are set only by the release workflow.
 - The `release` workflow (`.github/workflows/release.yml`, run on each push to `main`) keeps one release pull request
   open through release-please (`release-please-config.json`): it raises the version in
-  `plugins/teamrig-pane/.claude-plugin/plugin.json` and writes the notes, and a person reviews and merges it.
+  `plugins/teamrig-ui/.claude-plugin/plugin.json` and writes the notes, and a person reviews and merges it.
   The run that publishes a release then builds the dedicated UI from the released tag (`npm run ui:archive`) and
   adds `teamrig-ui.json` to that release; its log prints the sha256 teamrig pins. A release's archive is never
   replaced: a second upload fails.
@@ -166,7 +166,7 @@ or the pinned Claude Code release shows is CI's to catch, on the pull request.
   move the branch or set a `v*` tag (the repository's rulesets); its private half is the `RELEASE_DEPLOY_KEY` secret
   of the `release` environment, which only `main` may use, and the job's own token stays read-only. The branch only
   moves forward and a tag never moves, so a run again changes nothing.
-- Installs take the version in `plugins/teamrig-pane/.claude-plugin/plugin.json`, not the newest commit:
+- Installs take the version in `plugins/teamrig-ui/.claude-plugin/plugin.json`, not the newest commit:
   `claude plugin update` moves an install only when that version rises. A pull request never raises it: the release
   pull request does, from the commit subjects since the last release. While it is 0.x, a `feat` or a breaking change
   raises the minor, a `fix` or `perf` the patch. A spec (`tools/ci/release-workflow.test.ts`) holds `plugin.json` and

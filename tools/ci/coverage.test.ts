@@ -47,9 +47,9 @@ const POLICY = policyOf(POLICY_JSON);
 
 const PLUGIN_POLICY = policyOf({
   ...POLICY_JSON,
-  testSupport: [...POLICY_JSON.testSupport, 'plugins/teamrig-pane/tests/'],
-  vendored: { 'plugins/teamrig-pane/hooks/core/': 'copied from teamrig, which measures it' },
-  engineTests: { 'plugins/teamrig-pane/tests/pane.test.ts': 'mounts the pane' },
+  testSupport: [...POLICY_JSON.testSupport, 'plugins/teamrig-ui/tests/'],
+  vendored: { 'plugins/teamrig-ui/hooks/core/': 'copied from teamrig, which measures it' },
+  engineTests: { 'plugins/teamrig-ui/tests/pane.test.ts': 'mounts the pane' },
 });
 
 function file(path: string, lines: number, branches = 100, functions = 100): FileCoverage {
@@ -69,18 +69,18 @@ describe('parsePolicy', () => {
       ...POLICY_JSON,
       $comment: 'notes',
       typeOnly: { 'tools/types.ts': 'interfaces only' },
-      unmeasured: { 'plugins/teamrig-pane/hooks/register.tsx': 'the engine’s entry' },
-      vendored: { 'plugins/teamrig-pane/hooks/core/': 'measured upstream' },
-      engineTests: { 'plugins/teamrig-pane/tests/pane.test.ts': 'mounts the pane' },
+      unmeasured: { 'plugins/teamrig-ui/hooks/register.tsx': 'the engine’s entry' },
+      vendored: { 'plugins/teamrig-ui/hooks/core/': 'measured upstream' },
+      engineTests: { 'plugins/teamrig-ui/tests/pane.test.ts': 'mounts the pane' },
       exceptions: { 'tools/io.ts': { lines: 60, reason: 'the OS error paths need a real disk failure' } },
     });
     assert.deepEqual(policy.total, POLICY_JSON.total);
     assert.deepEqual(policy.perFile, POLICY_JSON.perFile);
     assert.deepEqual(policy.testSupport, POLICY_JSON.testSupport);
     assert.equal(policy.typeOnly.get('tools/types.ts'), 'interfaces only');
-    assert.equal(policy.unmeasured.get('plugins/teamrig-pane/hooks/register.tsx'), 'the engine’s entry');
-    assert.equal(policy.vendored.get('plugins/teamrig-pane/hooks/core/'), 'measured upstream');
-    assert.equal(policy.engineTests.get('plugins/teamrig-pane/tests/pane.test.ts'), 'mounts the pane');
+    assert.equal(policy.unmeasured.get('plugins/teamrig-ui/hooks/register.tsx'), 'the engine’s entry');
+    assert.equal(policy.vendored.get('plugins/teamrig-ui/hooks/core/'), 'measured upstream');
+    assert.equal(policy.engineTests.get('plugins/teamrig-ui/tests/pane.test.ts'), 'mounts the pane');
     assert.deepEqual(policy.exceptions.get('tools/io.ts'), { floors: { lines: 60 }, reason: 'the OS error paths need a real disk failure' });
   });
 
@@ -152,31 +152,31 @@ describe('sourceFiles and strayTests', () => {
       stray.map((line) => line.split(':')[0]),
       ['tools/b.spec.ts', 'test/c.test.ts', 'tools/d.test.js'],
     );
-    assert.match(stray[0] ?? '', /name a test <name>\.test\.ts under tools\/ or plugins\/teamrig-pane\//);
+    assert.match(stray[0] ?? '', /name a test <name>\.test\.ts under tools\/ or plugins\/teamrig-ui\//);
   });
 
   it('keeps the plugin’s .ts and .tsx sources, minus type declarations, its tests and vendored code', () => {
     const plugin = [
-      'plugins/teamrig-pane/hooks/a.ts',
-      'plugins/teamrig-pane/hooks/register.tsx',
-      'plugins/teamrig-pane/hooks/core/read.ts',
-      'plugins/teamrig-pane/typecheck/engine.d.ts',
-      'plugins/teamrig-pane/tests/a.test.ts',
-      'plugins/teamrig-pane/tests/fixtures.ts',
-      'plugins/teamrig-pane/README.md',
+      'plugins/teamrig-ui/hooks/a.ts',
+      'plugins/teamrig-ui/hooks/register.tsx',
+      'plugins/teamrig-ui/hooks/core/read.ts',
+      'plugins/teamrig-ui/typecheck/engine.d.ts',
+      'plugins/teamrig-ui/tests/a.test.ts',
+      'plugins/teamrig-ui/tests/fixtures.ts',
+      'plugins/teamrig-ui/README.md',
       'tools/b.tsx',
     ];
-    assert.deepEqual(sourceFiles(plugin, PLUGIN_POLICY), ['plugins/teamrig-pane/hooks/a.ts', 'plugins/teamrig-pane/hooks/register.tsx']);
+    assert.deepEqual(sourceFiles(plugin, PLUGIN_POLICY), ['plugins/teamrig-ui/hooks/a.ts', 'plugins/teamrig-ui/hooks/register.tsx']);
   });
 
   it('reports a plugin test no run runs: a spec name, or JSX node cannot run that is not left to the engine', () => {
-    const tests = ['plugins/teamrig-pane/tests/a.test.ts', 'plugins/teamrig-pane/tests/b.test.tsx', 'plugins/teamrig-pane/tests/c.spec.ts', 'plugins/teamrig-pane/tests/pane.test.ts'];
+    const tests = ['plugins/teamrig-ui/tests/a.test.ts', 'plugins/teamrig-ui/tests/b.test.tsx', 'plugins/teamrig-ui/tests/c.spec.ts', 'plugins/teamrig-ui/tests/pane.test.ts'];
     assert.deepEqual(strayTests(tests, PLUGIN_POLICY), [
-      'plugins/teamrig-pane/tests/b.test.tsx: node cannot run JSX, so the coverage run never runs it; write it as <name>.test.ts, or list it under engineTests with the reason',
-      'plugins/teamrig-pane/tests/c.spec.ts: the plugin test runner never runs it; name it <name>.test.ts',
+      'plugins/teamrig-ui/tests/b.test.tsx: node cannot run JSX, so the coverage run never runs it; write it as <name>.test.ts, or list it under engineTests with the reason',
+      'plugins/teamrig-ui/tests/c.spec.ts: the plugin test runner never runs it; name it <name>.test.ts',
     ]);
-    const engineJsx = policyOf({ ...POLICY_JSON, engineTests: { 'plugins/teamrig-pane/tests/b.test.tsx': 'mounts the pane' } });
-    assert.deepEqual(strayTests(['plugins/teamrig-pane/tests/b.test.tsx'], engineJsx), []);
+    const engineJsx = policyOf({ ...POLICY_JSON, engineTests: { 'plugins/teamrig-ui/tests/b.test.tsx': 'mounts the pane' } });
+    assert.deepEqual(strayTests(['plugins/teamrig-ui/tests/b.test.tsx'], engineJsx), []);
   });
 });
 
@@ -184,35 +184,35 @@ describe('pluginTests', () => {
   it('runs every plugin test under node but those only the engine can run', () => {
     const listing = [
       'tools/a.test.ts',
-      'plugins/teamrig-pane/tests/a.test.ts',
-      'plugins/teamrig-pane/tests/pane.test.ts',
-      'plugins/teamrig-pane/tests/b.test.tsx',
-      'plugins/teamrig-pane/tests/fixtures.ts',
+      'plugins/teamrig-ui/tests/a.test.ts',
+      'plugins/teamrig-ui/tests/pane.test.ts',
+      'plugins/teamrig-ui/tests/b.test.tsx',
+      'plugins/teamrig-ui/tests/fixtures.ts',
     ];
-    assert.deepEqual(pluginTests(listing, PLUGIN_POLICY), ['plugins/teamrig-pane/tests/a.test.ts']);
+    assert.deepEqual(pluginTests(listing, PLUGIN_POLICY), ['plugins/teamrig-ui/tests/a.test.ts']);
   });
 });
 
 describe('suiteArgs', () => {
   it('loads the pane kit, measures tools and the plugin, excludes tests, test support and vendored code, and writes lcov and TAP', () => {
-    const listing = ['tools/a.test.ts', 'plugins/teamrig-pane/tests/a.test.ts', 'plugins/teamrig-pane/tests/pane.test.ts'];
+    const listing = ['tools/a.test.ts', 'plugins/teamrig-ui/tests/a.test.ts', 'plugins/teamrig-ui/tests/pane.test.ts'];
     const args = suiteArgs(PLUGIN_POLICY, listing, 'out.lcov', 'out.tap');
     assert.deepEqual(args.slice(0, 3), [`--import=${PANE_KIT_IMPORT}`, '--test', '--experimental-test-coverage']);
     assert.match(PANE_KIT_IMPORT, /^file:\/\/.*\/tools\/pane-kit\/register\.ts$/);
     for (const arg of [
       '--test-coverage-include=tools/**',
-      '--test-coverage-include=plugins/teamrig-pane/**',
+      '--test-coverage-include=plugins/teamrig-ui/**',
       '--test-coverage-exclude=**/*.test.ts',
       '--test-coverage-exclude=tools/testing/**',
       '--test-coverage-exclude=tools/lib/fake-git.ts',
-      '--test-coverage-exclude=plugins/teamrig-pane/tests/**',
-      '--test-coverage-exclude=plugins/teamrig-pane/hooks/core/**',
+      '--test-coverage-exclude=plugins/teamrig-ui/tests/**',
+      '--test-coverage-exclude=plugins/teamrig-ui/hooks/core/**',
       '--test-reporter-destination=out.lcov',
       '--test-reporter-destination=out.tap',
     ]) {
       assert.ok(args.includes(arg), arg);
     }
-    assert.deepEqual(args.slice(-2), ['tools/**/*.test.ts', 'plugins/teamrig-pane/tests/a.test.ts']);
+    assert.deepEqual(args.slice(-2), ['tools/**/*.test.ts', 'plugins/teamrig-ui/tests/a.test.ts']);
   });
 });
 
@@ -325,33 +325,33 @@ describe('coverageFindings', () => {
   });
 
   it('holds each source folder to the total floors on its own, and prints each folder’s totals', () => {
-    const report = [file('tools/a.ts', 100), file('tools/b.ts', 100), file('plugins/teamrig-pane/hooks/a.ts', 85, 100, 100)];
+    const report = [file('tools/a.ts', 100), file('tools/b.ts', 100), file('plugins/teamrig-ui/hooks/a.ts', 85, 100, 100)];
     const both = run(report, report.map((entry) => entry.path));
-    assert.deepEqual(coverageFindings(both, POLICY), ['total plugins/teamrig-pane/: lines 85% < 90%']);
+    assert.deepEqual(coverageFindings(both, POLICY), ['total plugins/teamrig-ui/: lines 85% < 90%']);
     assert.equal(
       coverageTotals(both, POLICY),
-      '3 tests; tools/ 2 files: lines 100%, branches 100%, functions 100%; plugins/teamrig-pane/ 1 files: lines 85%, branches 100%, functions 100%',
+      '3 tests; tools/ 2 files: lines 100%, branches 100%, functions 100%; plugins/teamrig-ui/ 1 files: lines 85%, branches 100%, functions 100%',
     );
   });
 
   it('accepts an unmeasured file no test loads, and reports the entry once a test loads it or the file is gone', () => {
-    const policy = policyOf({ ...POLICY_JSON, unmeasured: { 'plugins/teamrig-pane/hooks/register.tsx': 'the engine’s entry' } });
-    const listing = ['tools/a.ts', 'plugins/teamrig-pane/hooks/register.tsx'];
+    const policy = policyOf({ ...POLICY_JSON, unmeasured: { 'plugins/teamrig-ui/hooks/register.tsx': 'the engine’s entry' } });
+    const listing = ['tools/a.ts', 'plugins/teamrig-ui/hooks/register.tsx'];
     assert.deepEqual(coverageFindings(run([file('tools/a.ts', 100)], listing), policy), []);
-    assert.deepEqual(coverageFindings(run([file('tools/a.ts', 100), file('plugins/teamrig-pane/hooks/register.tsx', 100)], listing), policy), [
-      `plugins/teamrig-pane/hooks/register.tsx: a test loads it now, so it can be measured; remove it from unmeasured in ${POLICY_FILE}`,
+    assert.deepEqual(coverageFindings(run([file('tools/a.ts', 100), file('plugins/teamrig-ui/hooks/register.tsx', 100)], listing), policy), [
+      `plugins/teamrig-ui/hooks/register.tsx: a test loads it now, so it can be measured; remove it from unmeasured in ${POLICY_FILE}`,
     ]);
     assert.deepEqual(coverageFindings(run([file('tools/a.ts', 100)], ['tools/a.ts']), policy), [
-      `plugins/teamrig-pane/hooks/register.tsx: is listed in ${POLICY_FILE} but is not a source file; remove it`,
+      `plugins/teamrig-ui/hooks/register.tsx: is listed in ${POLICY_FILE} but is not a source file; remove it`,
     ]);
   });
 
   it('reports a vendored folder that holds no file and an engine test that is not a test file', () => {
-    const listing = ['tools/a.ts', 'plugins/teamrig-pane/hooks/core/read.ts', 'plugins/teamrig-pane/tests/pane.test.ts'];
+    const listing = ['tools/a.ts', 'plugins/teamrig-ui/hooks/core/read.ts', 'plugins/teamrig-ui/tests/pane.test.ts'];
     assert.deepEqual(coverageFindings(run([file('tools/a.ts', 100)], listing), PLUGIN_POLICY), []);
     assert.deepEqual(coverageFindings(run([file('tools/a.ts', 100)], ['tools/a.ts']), PLUGIN_POLICY), [
-      `plugins/teamrig-pane/hooks/core/: is listed as vendored in ${POLICY_FILE} but holds no file; remove it`,
-      `plugins/teamrig-pane/tests/pane.test.ts: is listed under engineTests in ${POLICY_FILE} but is not a test file; remove it`,
+      `plugins/teamrig-ui/hooks/core/: is listed as vendored in ${POLICY_FILE} but holds no file; remove it`,
+      `plugins/teamrig-ui/tests/pane.test.ts: is listed under engineTests in ${POLICY_FILE} but is not a test file; remove it`,
     ]);
   });
 

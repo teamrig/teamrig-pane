@@ -5,7 +5,7 @@ import { runMain } from '../lib/run-main.ts';
 import { ARCHIVE_NAME, archiveText, sha256Of } from './archive.ts';
 import { builtArchive, outOf, versionOf } from './build.ts';
 import { emitUi } from './emit.ts';
-import { SPEAKS } from '../../plugins/teamrig-pane/hooks/interface.ts';
+import { SPEAKS } from '../../plugins/teamrig-ui/hooks/interface.ts';
 
 /**
  * Emits the dedicated UI (emit.ts), completes the emit's imports and writes the archive `teamrig ui` fetches, printing
@@ -20,7 +20,7 @@ async function main(): Promise<number> {
     console.log(emitted.output);
     return EXIT_FINDINGS;
   }
-  const manifest = readFileSync(join(root, 'plugins', 'teamrig-pane', '.claude-plugin', 'plugin.json'), 'utf8');
+  const manifest = readFileSync(join(root, 'plugins', 'teamrig-ui', '.claude-plugin', 'plugin.json'), 'utf8');
   const { archive, completed } = builtArchive({ version: versionOf(manifest), interface: SPEAKS }, emitted.files);
   const text = archiveText(archive);
   mkdirSync(out, { recursive: true });

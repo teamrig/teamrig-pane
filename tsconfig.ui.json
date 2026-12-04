@@ -4,11 +4,11 @@
   "compilerOptions": {
     "noEmit": false,
     "rewriteRelativeImportExtensions": true,
-    "rootDir": "plugins/teamrig-pane",
+    "rootDir": "plugins/teamrig-ui",
     "outDir": ".tmp/ui-emit"
   },
   "include": [
-    "plugins/teamrig-pane/ui",
-    "plugins/teamrig-pane/typecheck"
+    "plugins/teamrig-ui/ui",
+    "plugins/teamrig-ui/typecheck"
   ]
 }

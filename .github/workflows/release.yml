@@ -20,7 +20,7 @@ jobs:
     name: release pull request
     # release-please keeps one pull request open that raises the version in plugin.json
     # (release-please-config.json) and writes the notes from the commits since the last release; a person reviews
-    # and merges it, as any pull request. Once it merged, the next run tags main's commit teamrig-pane-v<version>
+    # and merges it, as any pull request. Once it merged, the next run tags main's commit teamrig-ui-v<version>
     # and publishes the notes as a GitHub release.
     if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

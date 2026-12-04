@@ -7,7 +7,7 @@
 import { archiveOf, type UiArchive } from './archive.ts';
 import { completeImports } from './imports.ts';
 
-/** The script `teamrig ui` starts `node` on: the emit of `plugins/teamrig-pane/ui/main.ts`. */
+/** The script `teamrig ui` starts `node` on: the emit of `plugins/teamrig-ui/ui/main.ts`. */
 export const ENTRY = 'ui/main.js';
 
 /** At the archive's root, so every script under it is a module to Node. */

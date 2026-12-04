@@ -1,8 +1,8 @@
 {
-  "name": "teamrig-pane-workspace",
+  "name": "teamrig-ui-workspace",
   "version": "0.0.0",
   "private": true,
-  "description": "Development workspace for the teamrig-pane Claude Code plugin",
+  "description": "Development workspace for the teamrig-ui Claude Code plugin",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -21,7 +21,7 @@
     "docs:images": "node tools/docs/images-cli.ts",
     "ui:archive": "node tools/ui-archive/cli.ts",
     "ui:dev": "node tools/ui-dev/cli.ts",
-    "pane-test": "claude plugin test plugins/teamrig-pane"
+    "pane-test": "claude plugin test plugins/teamrig-ui"
   },
   "devDependencies": {
     "@types/node": "22.20.3",

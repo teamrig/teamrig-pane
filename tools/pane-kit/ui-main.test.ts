@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 // The dedicated UI's entry takes the terminal as it loads, so no test can import it: this one runs it as the
 // program it is, a `node` process on piped streams, under the kit that resolves the plugin's imports.
-const MAIN = fileURLToPath(new URL('../../plugins/teamrig-pane/ui/main.ts', import.meta.url));
+const MAIN = fileURLToPath(new URL('../../plugins/teamrig-ui/ui/main.ts', import.meta.url));
 const KIT = new URL('./register.ts', import.meta.url).href;
 
 const ESC = '\u001b';

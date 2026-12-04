@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_COMMITS } from '../../plugins/teamrig-pane/hooks/core/config/defaults.ts';
+import { DEFAULT_COMMITS } from '../../plugins/teamrig-ui/hooks/core/config/defaults.ts';
 import { checkDocs, type DocFile } from './doc-check.ts';
 import { descriptionOf, frontmatterOf } from './skill-front.ts';
 

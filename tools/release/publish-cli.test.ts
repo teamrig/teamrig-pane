@@ -13,9 +13,9 @@ describe('release publish CLI', () => {
 
   /** Commits a plugin.json naming `version` and returns the commit's sha. */
   const release = (version: string): string => {
-    repo.write(PLUGIN_JSON, JSON.stringify({ name: 'teamrig-pane', version }));
+    repo.write(PLUGIN_JSON, JSON.stringify({ name: 'teamrig-ui', version }));
     repo.git('add', '-A');
-    repo.git('commit', '-q', '-m', `chore(main): release teamrig-pane ${version}`);
+    repo.git('commit', '-q', '-m', `chore(main): release teamrig-ui ${version}`);
     return repo.git('rev-parse', 'HEAD').trim();
   };
   const remote = (ref: string): string => repo.git('ls-remote', origin, ref).split('\t')[0] ?? '';

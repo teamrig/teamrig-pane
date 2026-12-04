@@ -51,24 +51,24 @@ describe('localChecks', () => {
   });
 
   it('runs the plugin tests as CI does, in an empty home', () => {
-    assert.match(CI, /^\s*claude plugin test plugins\/teamrig-pane$/m);
+    assert.match(CI, /^\s*claude plugin test plugins\/teamrig-ui$/m);
     assert.deepEqual(
       checks.find((check) => check.name === 'plugin tests'),
-      { name: 'plugin tests', argv: ['claude', 'plugin', 'test', 'plugins/teamrig-pane'], isolatedHome: true },
+      { name: 'plugin tests', argv: ['claude', 'plugin', 'test', 'plugins/teamrig-ui'], isolatedHome: true },
     );
   });
 
   it('checks hooks/core against the given teamrig checkout from the plugin folder', () => {
     const sync = checks.find((check) => check.name === 'hooks/core matches the teamrig pin');
     assert.deepEqual(sync?.argv.slice(2), ['scripts/sync-core.ts', '--teamrig', TEAMRIG, '--check']);
-    assert.equal(sync?.cwd, 'plugins/teamrig-pane');
-    assert.match(CI, /working-directory: plugins\/teamrig-pane/);
+    assert.equal(sync?.cwd, 'plugins/teamrig-ui');
+    assert.match(CI, /working-directory: plugins\/teamrig-ui/);
   });
 
   it("checks hooks/core's format numbers against teamrig main, as CI does", () => {
     const formats = checks.find((check) => check.name === "hooks/core reads teamrig main's formats");
     assert.deepEqual(formats?.argv.slice(2), ['scripts/sync-core.ts', '--teamrig', TEAMRIG, '--formats']);
-    assert.equal(formats?.cwd, 'plugins/teamrig-pane');
+    assert.equal(formats?.cwd, 'plugins/teamrig-ui');
     assert.match(CI, /^\s*- run: node --disable-warning=ExperimentalWarning scripts\/sync-core\.ts --teamrig \.\.\/\.\.\/teamrig-src --formats$/m);
   });
 

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ARCHIVE_FORMAT, ARCHIVE_NAME, isArchivePath, sha256Of, type UiArchive } from './archive.ts';
 import { ENTRY } from './build.ts';
-import { SPEAKS } from '../../plugins/teamrig-pane/hooks/interface.ts';
+import { SPEAKS } from '../../plugins/teamrig-ui/hooks/interface.ts';
 
 // The archive is proven as it is used: built from this tree by the tool, written out file by file as `teamrig ui`
 // will, and started with plain `node`, no kit and no loader, on piped streams.

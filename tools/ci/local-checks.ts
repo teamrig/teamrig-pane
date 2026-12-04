@@ -42,17 +42,17 @@ export function localChecks(base: string, teamrig: string): readonly LocalCheck[
     {
       name: 'hooks/core matches the teamrig pin',
       argv: ['node', '--disable-warning=ExperimentalWarning', 'scripts/sync-core.ts', '--teamrig', teamrig, '--check'],
-      cwd: 'plugins/teamrig-pane',
+      cwd: 'plugins/teamrig-ui',
     },
     {
       name: "hooks/core reads teamrig main's formats",
       argv: ['node', '--disable-warning=ExperimentalWarning', 'scripts/sync-core.ts', '--teamrig', teamrig, '--formats'],
-      cwd: 'plugins/teamrig-pane',
+      cwd: 'plugins/teamrig-ui',
     },
     { name: 'typecheck', argv: ['node', TSC, '-p', 'tsconfig.json'] },
     { name: 'typecheck: pane', argv: ['node', TSC, '-p', 'tsconfig.pane.json'] },
     COVERAGE_GATE,
-    { name: 'plugin tests', argv: ['claude', 'plugin', 'test', 'plugins/teamrig-pane'], isolatedHome: true },
+    { name: 'plugin tests', argv: ['claude', 'plugin', 'test', 'plugins/teamrig-ui'], isolatedHome: true },
   ];
 }
 

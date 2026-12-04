@@ -1,6 +1,6 @@
 ---
 name: dev-ship-change
-description: Land a finished teamrig-pane change through small signed commits, npm run check and pane-test, a push through the local gate and a rebase-merged pull request.
+description: Land a finished teamrig-ui change through small signed commits, npm run check and pane-test, a push through the local gate and a rebase-merged pull request.
 ---
 
 # Ship a change
@@ -13,7 +13,7 @@ description: Land a finished teamrig-pane change through small signed commits, n
    (`tools/ci/commit-subjects-cli.ts`) fails one that is not, and the release pull request raises the version from them. A commit past 400 changed non-test lines or 15
    non-test files carries a `Large-commit: <reason>` line; the `size rule` (`tools/ci/size-rule-cli.ts`) fails one
    without it.
-3. Never raise the version in `plugins/teamrig-pane/.claude-plugin/plugin.json`: the release pull request does, from
+3. Never raise the version in `plugins/teamrig-ui/.claude-plugin/plugin.json`: the release pull request does, from
    the commit subjects since the last release, and a spec fails a raise by hand.
 4. `npm run check` (that git runs the repo hooks, typecheck, the coverage gate, the plugin test gate, scrub, the doc
    pictures, the size rule and the commit subjects), then `npm run pane-test`: the plugin tests in Claude Code's runner.
@@ -29,9 +29,9 @@ description: Land a finished teamrig-pane change through small signed commits, n
 - Main moved while you worked: rebase onto `origin/main`.
 - The local gate proves a committed tree, so it refuses uncommitted changes, at its start and at its end: commit or
   stash first, and leave the tree alone while it runs.
-- `npm run check` never runs `plugins/teamrig-pane/tests/pane.test.ts`: only `npm run pane-test` and the local gate's
+- `npm run check` never runs `plugins/teamrig-ui/tests/pane.test.ts`: only `npm run pane-test` and the local gate's
   `plugin tests` step do, in the engine.
-- `plugins/teamrig-pane/hooks/core/` changes only through a sync (`dev-sync-core`), never by hand.
+- `plugins/teamrig-ui/hooks/core/` changes only through a sync (`dev-sync-core`), never by hand.
 - A missing sign-off: `git commit --amend -s` for the last commit; the `commit-msg` hook that `npm ci` sets catches
   it before the push.
 

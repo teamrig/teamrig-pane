@@ -1,4 +1,4 @@
-import { ASSIGNED_SECRET, SECRET_TOKEN_PATTERNS, type SecretPattern } from '../../plugins/teamrig-pane/hooks/core/core/secret-patterns.ts';
+import { ASSIGNED_SECRET, SECRET_TOKEN_PATTERNS, type SecretPattern } from '../../plugins/teamrig-ui/hooks/core/core/secret-patterns.ts';
 
 export interface ScrubRule {
   readonly id: string;

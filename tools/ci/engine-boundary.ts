@@ -17,7 +17,7 @@ export interface PluginSource {
 }
 
 /** The folder the boundary runs through; `hooks/core/` (teamrig's read modules) is inside it and held like the rest. */
-export const HOOKS = 'plugins/teamrig-pane/hooks';
+export const HOOKS = 'plugins/teamrig-ui/hooks';
 
 /**
  * The Claude Code dock's own files, the only hooks that may import the engine: its version check, its slash
@@ -71,7 +71,7 @@ export function engineBoundaryFindings(sources: readonly PluginSource[], surface
 }
 
 /** The dedicated UI's folder: a program for any terminal, drawing the hooks' view model with no engine. */
-export const UI = 'plugins/teamrig-pane/ui';
+export const UI = 'plugins/teamrig-ui/ui';
 
 /** The engine's module by the name an import gives it. */
 const ENGINE = 'claude-code';

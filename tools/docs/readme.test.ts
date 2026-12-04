@@ -7,7 +7,7 @@ import { drawPictures, IMAGES_DIR } from './images.ts';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const readme = readFileSync(`${ROOT}README.md`, 'utf8');
 const ci = readFileSync(`${ROOT}.github/workflows/ci.yml`, 'utf8');
-const pluginReadme = readFileSync(`${ROOT}plugins/teamrig-pane/README.md`, 'utf8');
+const pluginReadme = readFileSync(`${ROOT}plugins/teamrig-ui/README.md`, 'utf8');
 const TEAMRIG = 'https://github.com/GeneralA6/teamrig';
 
 /** Every Markdown link and image target in the README, without its `#anchor`. */
@@ -15,7 +15,7 @@ const targets = [...readme.matchAll(/\]\(([^)\s]+)\)/g)].map(([, target = '']) =
 
 describe('README', () => {
   it('opens with the name and the line that says what the pane is for', () => {
-    assert.match(readme, /^# teamrig-pane\n\n\*\*Your tasks, beside the conversation\.\*\*\n/);
+    assert.match(readme, /^# teamrig-ui\n\n\*\*Your tasks, beside the conversation\.\*\*\n/);
   });
 
   it('shows every picture with a text alternative a screen reader can stand on', () => {
@@ -45,7 +45,7 @@ describe('README', () => {
   });
 
   it('names the command that opens the pane, and only that one', () => {
-    assert.match(readme, /run `\/teamrig-pane`/);
+    assert.match(readme, /run `\/teamrig-ui`/);
     assert.doesNotMatch(readme, /\/tasklist/);
   });
 
@@ -58,15 +58,15 @@ describe('README', () => {
   });
 
   it('links the plugin README, CONTRIBUTING, the licence, its NOTICE and the name policy, and every local link resolves', () => {
-    for (const path of ['plugins/teamrig-pane/README.md', 'CONTRIBUTING.md', 'LICENSE', 'NOTICE', 'TRADEMARKS.md']) assert.ok(targets.includes(path), path);
+    for (const path of ['plugins/teamrig-ui/README.md', 'CONTRIBUTING.md', 'LICENSE', 'NOTICE', 'TRADEMARKS.md']) assert.ok(targets.includes(path), path);
     for (const target of targets.filter((path) => !/^https?:/.test(path))) assert.ok(existsSync(`${ROOT}${target}`), target);
   });
 
   // The licence grants no right to the name (its section 6): the NOTICE says so, and the pane's name follows teamrig's
   // policy, which covers the names built on teamrig.
-  it("has a NOTICE naming teamrig-pane, and a name policy pointing to teamrig's", () => {
+  it("has a NOTICE naming teamrig-ui, and a name policy pointing to teamrig's", () => {
     const notice = readFileSync(`${ROOT}NOTICE`, 'utf8');
-    assert.match(notice, /^teamrig-pane\nCopyright \d{4} /);
+    assert.match(notice, /^teamrig-ui\nCopyright \d{4} /);
     assert.match(notice, /Apache License, Version 2\.0 \(see LICENSE\)/);
     assert.match(notice, /see TRADEMARKS\.md/);
     const policy = readFileSync(`${ROOT}TRADEMARKS.md`, 'utf8');
@@ -76,7 +76,7 @@ describe('README', () => {
 
   it('tells how to update: refresh the marketplace, update the plugin, then reload or restart', () => {
     const [, update = ''] = readme.match(/\n## Update\n([\s\S]*?)\n## /) ?? [];
-    assert.match(update, /```sh\nclaude plugin marketplace update teamrig-pane\nclaude plugin update teamrig-pane@teamrig-pane\n```/);
+    assert.match(update, /```sh\nclaude plugin marketplace update teamrig-ui\nclaude plugin update teamrig-ui@teamrig-ui\n```/);
     assert.match(update, /`\/reload-plugins`[^.]*, or restart it/);
     assert.match(update, /auto-update/);
   });

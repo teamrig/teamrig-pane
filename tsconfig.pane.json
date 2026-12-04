@@ -1,5 +1,5 @@
 {
-  "//": "The plugin's typecheck (npm run typecheck:pane): its hooks, tests and scripts under the same strict flags as tools/, and only syntax node can strip (erasableSyntaxOnly), so the coverage gate runs it under node. The engine's modules are typed by plugins/teamrig-pane/typecheck. Not named tsconfig.json, and not inside the plugin, so the engine that runs the plugin never reads it.",
+  "//": "The plugin's typecheck (npm run typecheck:pane): its hooks, tests and scripts under the same strict flags as tools/, and only syntax node can strip (erasableSyntaxOnly), so the coverage gate runs it under node. The engine's modules are typed by plugins/teamrig-ui/typecheck. Not named tsconfig.json, and not inside the plugin, so the engine that runs the plugin never reads it.",
   "compilerOptions": {
     "target": "ES2023",
     "lib": [
@@ -26,11 +26,11 @@
     "noEmit": true
   },
   "include": [
-    "plugins/teamrig-pane/hooks",
-    "plugins/teamrig-pane/tests",
-    "plugins/teamrig-pane/scripts",
-    "plugins/teamrig-pane/types",
-    "plugins/teamrig-pane/typecheck",
-    "plugins/teamrig-pane/ui"
+    "plugins/teamrig-ui/hooks",
+    "plugins/teamrig-ui/tests",
+    "plugins/teamrig-ui/scripts",
+    "plugins/teamrig-ui/types",
+    "plugins/teamrig-ui/typecheck",
+    "plugins/teamrig-ui/ui"
   ]
 }
