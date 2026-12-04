@@ -143,6 +143,32 @@ export type InboxItem = {
   readonly unread: boolean
 }
 
+/** The kinds of tracker thread a reply is owed on, each with its own answer target (teamrig's `replies` document). */
+export type ReplyKind = 'security' | 'bug' | 'pull' | 'comment' | 'feature'
+
+/**
+ * One reply the team owes as the Replies view shows it (hooks/replies-document.ts): a tracker thread an outsider waits
+ * on for an answer of ours in words. `url` is the thread's page, kept only as an `https:` address the pane may open;
+ * `title` and `author` are empty for a wait an older teamrig started; `since` and `due` are ms.
+ */
+export type ReplyRow = {
+  readonly ref: string
+  readonly url: string | null
+  readonly kind: ReplyKind
+  readonly title: string
+  readonly author: string
+  /** Whether the author is an active contributor, whose wait runs on the team's faster target. */
+  readonly active: boolean
+  /** The session the routing gives the thread to. */
+  readonly owner: string
+  /** The session a leader assigned the wait to in place of `owner`; null for none. */
+  readonly assignedTo: string | null
+  /** The session that answers it: `assignedTo`, else `owner`. */
+  readonly answerer: string
+  readonly since: number
+  readonly due: number
+}
+
 /** Everything a drawing needs, rebuilt when a register file changes. */
 export type Snapshot = {
   /** The tasks a drawing can show: the active ones and those finished within HELD_DAYS of the fold (hooks/done.ts isHeldFinished). */
@@ -389,10 +415,10 @@ export type RequirementProblem =
 /**
  * What the pane's body shows, picked with the switch over it: the register's tasks, the session's git changes
  * (hooks/changes.ts), the team sessions' prompts and replies (hooks/turn-log.ts), the session's inbox lines
- * (hooks/inbox.ts), the team tree (hooks/team.ts), the team's meetings (hooks/meetings.ts), or the registers' numbers
- * (hooks/stats-source.ts).
+ * (hooks/inbox.ts), the team tree (hooks/team.ts), the team's meetings (hooks/meetings.ts), the registers' numbers
+ * (hooks/stats-source.ts), or the replies owed on the team's trackers (hooks/replies-source.ts).
  */
-export type PaneView = 'tasks' | 'changes' | 'log' | 'inbox' | 'team' | 'meetings' | 'stats'
+export type PaneView = 'tasks' | 'changes' | 'log' | 'inbox' | 'team' | 'meetings' | 'stats' | 'replies'
 
 /**
  * A team folder a tab could not show the read of: its team id, why, and whether the tab draws the team as it last read
@@ -713,6 +739,28 @@ export type StatsView =
       readonly list: StatsList | null
       readonly week: import('../hooks/team').TeamWeek | null
       readonly failures: readonly TeamFolderFailure[]
+    }
+  | { readonly kind: 'reading' }
+  | { readonly kind: 'no-team' }
+  | { readonly kind: 'failed'; readonly reason: string }
+
+/** Whose replies the Replies view lists: those the pane's session answers, or every one the team owes. */
+export type RepliesScope = 'own' | 'team'
+
+/**
+ * What the Replies view draws (hooks/replies-source.ts): the scope read (`team` when the pane draws no session), the
+ * session it names, the replies owed first due first, and the lines of what teamrig or the pane could not serve, with
+ * whether the rows are the ones last read because a newer read failed. Or that it is not read yet, that the pane has
+ * no team, or why no read worked yet.
+ */
+export type RepliesView =
+  | {
+      readonly kind: 'replies'
+      readonly scope: RepliesScope
+      readonly session: string | null
+      readonly rows: readonly ReplyRow[]
+      readonly problems: readonly string[]
+      readonly isLastRead: boolean
     }
   | { readonly kind: 'reading' }
   | { readonly kind: 'no-team' }
@@ -1046,15 +1094,19 @@ export type PaneState = {
   statsToggled: readonly string[]
   /** The Done page's days, groups and `n more` rows the person flipped against their default (hooks/done-rows.ts), by key. */
   doneToggled: readonly string[]
+  /** The replies owed the Replies tab shows (hooks/replies-source.ts), as last read. */
+  replies: RepliesView
+  /** Whose replies the Replies tab lists, as its scope row's press picked; null until one does (hooks/replies-source.ts scopeOf). */
+  repliesScope: RepliesScope | null
 }
 
 /**
  * The keys the dock keeps under shape tags (hooks/register.tsx SNAPSHOT_SHAPE, CARDS_SHAPE, CHANGES_SHAPE, KNOWN_SHAPE,
  * NAV_SHAPE, FILES_SHAPE, DIFFS_SHAPE, COPIES_SHAPE, LOG_SHAPE, RING_SHAPE, SETUP_SHAPE, SCROLL_SHAPE, TEAM_SHAPE,
- * MEETINGS_SHAPE, STATS_SHAPE), so a reload never draws a value an older pane wrote: the snapshot, the open cards, the
- * changes, the known repos, the places, the pages' details and the file pages' reads, the open diffs, the outside
- * files' copies, the Log view's list and page, the focus ring's landings, the setup, the body's window, the team tree,
- * the meetings and the Stats tab's numbers.
+ * MEETINGS_SHAPE, STATS_SHAPE, REPLIES_SHAPE), so a reload never draws a value an older pane wrote: the snapshot, the
+ * open cards, the changes, the known repos, the places, the pages' details and the file pages' reads, the open diffs,
+ * the outside files' copies, the Log view's list and page, the focus ring's landings, the setup, the body's window, the
+ * team tree, the meetings, the Stats tab's numbers and the replies owed.
  */
 export type ShapedPaneKey =
   | 'snapshot'
@@ -1075,6 +1127,7 @@ export type ShapedPaneKey =
   | 'teamTree'
   | 'meetings'
   | 'stats'
+  | 'replies'
 
 declare module 'claude-code' {
   interface PluginState {

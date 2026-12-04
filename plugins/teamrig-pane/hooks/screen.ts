@@ -23,6 +23,7 @@ import { treeOf } from './plan-tree'
 import { AT_LIST, currentPlace } from './nav'
 import type { NoteHold } from './note-hold'
 import { pageBlocks } from './page'
+import { repliesBlocks } from './replies-rows'
 import { EMPTY_SNAPSHOT, LOG_READING, NO_FILES, NOT_SETTING_UP, TEAM_READING } from './pane-state'
 import type { PaneStore } from './pane-store'
 import { isGitMissing, requirementBlocks, type HostOldLine } from './requirements'
@@ -230,7 +231,9 @@ export async function screenOf(store: PaneStore, look: ScreenLook): Promise<Scre
                         held: new Set(snap.tasks.map(task => task.id)),
                         clock: clockOf(snap),
                       })
-                    : current === 'inbox'
+                    : current === 'replies'
+                      ? repliesBlocks(await store.read('replies'), clockOf(snap))
+                      : current === 'inbox'
                       ? inboxBlocks(snap, search(inboxFound), look.tieHint)
                       : logShown === null
                         ? logListBlocks(logs, clockOf(snap), snap, search(logFound))

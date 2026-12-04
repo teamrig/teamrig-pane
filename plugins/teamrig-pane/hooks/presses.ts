@@ -1,5 +1,5 @@
 // What a press in the pane's body does to its state: a task's card opened or closed, a task's page, a reference
-// file's page, an inbox, a pick on the Stats tab, a heading folded, the bar's filter, the band above the prompt,
+// file's page, an inbox, a pick on the Stats or Replies tab, a heading folded, the bar's filter, the band above the prompt,
 // Enter in a view's Find field, back from a conversation's page. Each
 // reads and writes through the store port (pane-store.ts) and takes the steps of steps.ts, with the readers it needs
 // handed in, so the Claude Code dock and a front end with no engine answer a press the same way; the tests run them on
@@ -17,7 +17,7 @@ import { treeOf, type PlanSource } from './plan-tree'
 import { fromList, leavingList, pushed, reset } from './nav'
 import { NO_STATS_LIST } from './pane-state'
 import type { PaneStore } from './pane-store'
-import { NOTHING_EXPANDED, type InboxPress, type StatsPress } from './rows'
+import { NOTHING_EXPANDED, type InboxPress, type RepliesPress, type StatsPress } from './rows'
 import { SEARCH_VIEW } from './search-rows'
 import { resultKey } from './search-view'
 import { go, openConversation, scrollTo, switchView, type MoveFocus, type ViewLives } from './steps'
@@ -139,6 +139,12 @@ export async function pickStats(store: PaneStore, press: StatsPress, lives: View
       break
   }
   await lives.tallying?.refresh()
+}
+
+/** A press on the Replies tab's scope row picks it, over the role's default, and reads the replies at once. */
+export async function pickReplies(store: PaneStore, press: RepliesPress, lives: ViewLives): Promise<void> {
+  await store.update('repliesScope', () => press.scope)
+  await lives.replying?.refresh()
 }
 
 /** Back from a Health count's tasks shows the tab's numbers again, from their top, folded anew. */

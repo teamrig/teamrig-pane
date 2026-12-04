@@ -18,7 +18,7 @@ or mtime moved; and a 60 s tick moves the due/age labels on. No model calls, so 
 (`14:20 IDT`), as teamrig prints it: the team config's `timeZone`, else the machine's zone (the
 session's `TZ`, else the system's). A switch over the list flips it to the session's git changes, or
 to each team session's prompts and replies, or to its own inbox lines, or to the team's tree, or to the team's
-meetings, or to the tree's flow of work (Tasks, Changes, Conversations, Inbox, Teams, Meetings and Stats, below). Docked, its first line
+meetings, or to the tree's flow of work (Tasks, Changes, Conversations, Inbox, Teams, Meetings, Stats and Replies, below). Docked, its first line
 names the session as its tab title does (`[acme] pane`: the team, then the name without the team's prefix), so
 panes open in several tabs tell apart at a glance. That line and the controls under it stay put, and the body
 scrolls under them in a window of the pane's own: the mouse wheel moves it 3 rows a tick, PgUp and PgDn a
@@ -159,8 +159,8 @@ folder, a relative path in the session's folder and each folder above it, then i
 not find lists each path it looked at; one over 256 KiB, or not text, says why it is not shown.
 
 In the Tasks view, the Inbox view, the Changes view, over the Conversations list and on the Teams tab (see Changes, Conversations,
-Inbox and Teams, below), the dock shows a Find field under its switch (the Meetings view, a few rows, and the Stats
-tab, numbers, show none); `s` or a click
+Inbox and Teams, below), the dock shows a Find field under its switch (the Meetings view, a few rows, the Stats
+tab, numbers, and the Replies tab show none); `s` or a click
 puts the cursor in it, and
 it never takes the keys by itself, so the pane's other keys keep working. Each word typed must match, case
 aside, a task's id (`T52` or `52`) or the start of a word in its title, owner, who asked, goals, week, note,
@@ -328,12 +328,12 @@ too), all of it once when the session starts. When the settings file, the pointe
 config cannot be used, or the session has no folder or no home folder to find a team from, the pane
 draws one `WARN` line saying what to set or what is wrong.
 
-## Tasks, Changes, Conversations, Inbox, Teams, Meetings and Stats
+## Tasks, Changes, Conversations, Inbox, Teams, Meetings, Stats and Replies
 
-The switch, `[Tasks] [Changes 3] [Conversations] [Inbox (2)] [Teams] [Meetings] [Stats]`, shows in every state: open, in a dock however narrow (its
+The switch, `[Tasks] [Changes 3] [Conversations] [Inbox (2)] [Teams] [Meetings] [Stats] [Replies]`, shows in every state: open, in a dock however narrow (its
 buttons wrap under each other rather than clip) under the title line, above the prompt, and as the
 minimized strip. While
-the pane holds the keyboard, `t` presses Tasks, `d` Changes, `g` Conversations, `u` Inbox, `e` Teams, `j` Meetings and `r` Stats
+the pane holds the keyboard, `t` presses Tasks, `d` Changes, `g` Conversations, `u` Inbox, `e` Teams, `j` Meetings, `r` Stats and `x` Replies
 (`c` already closes the cards, `i` shows the waiting tasks alone, `m` and `w` the session's own and its working ones,
 `n` the not-started ones, and `ctrl+x x` minimizes the pane).
 
@@ -668,6 +668,25 @@ the tasks behind each count with it. It reads every 3 s while it shows, and only
 answers `unchanged` while its files and the pick stand, until the document's `validUntil`, when a count of days of age
 moves with the clock alone. A run that fails, or a document the pane cannot read, draws the numbers last read on a
 `WARN` line saying why; before any read worked, the tab says why. There is no Find field.
+
+### Replies
+
+Replies lists the replies the team owes on its trackers: security reports, bugs, pull requests, comments and feature
+asks waiting on the team's answer, first due first, as teamrig serves them. A dim line counts them and says whose they
+are, then a Scope row picks the session's own replies or the team's, the pick in brackets:
+
+    5 replies the team owes
+    Scope  api  [team]
+
+The team's lead starts on the team's list, every other session on its own. Each reply draws its kind, its ref (a link
+to the thread when teamrig gave an `https:` address) and its title, over a dim line of its author, who answers it (on
+the team's list), whether a leader assigned it, its due time (red once passed) and since when it waits.
+
+It reads no tracker or reply file: one run of the installed teamrig's `read` command serves its `replies` document
+(`--owner` for one session's), every 3 s while the tab shows, and only then; a press reads at once, and teamrig answers
+`unchanged` while its files stand. It needs teamrig 0.534.0 or later: an older one refuses the read, and the tab says
+`The replies owed could not be read:` and why. A problem teamrig names in the document draws a `WARN` line over the
+replies; a run that fails after one worked keeps the replies last read under a `WARN` line. There is no Find field.
 
 ## Reading the register
 

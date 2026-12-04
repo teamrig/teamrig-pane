@@ -73,6 +73,8 @@ the setup step alone, and a problem a later look finds is a `WARN` line over it.
 | In Meetings, `The meetings could not be read: teamrig printed no meeting list the pane can read: update teamrig.` | The teamrig plugin is older than 0.208.0: update it, then restart or resume the session. |
 | In Meetings, `The meetings could not be read: <teamrig's error>.` | teamrig refused the list, or did not finish in 30 seconds (`node` not on the PATH says `spawn node ENOENT`); fix what it says. The view tries again every 60 seconds while it shows. |
 | In Meetings, `WARN 2 meetings teamrig printed are in a newer format: update the pane.` | teamrig is newer than the pane: update teamrig-ui. The meetings it can read still show. |
+| In Replies, `The replies owed could not be read: <reason>.` | teamrig refused the read: one older than 0.534.0 serves no `replies` document, so update it; else fix what it says. The tab tries again every 3 seconds while it shows. |
+| In Replies, `WARN the replies show as last read.` | A read failed after one worked: the replies drawn are the last read, and the tab tries again every 3 seconds. |
 | In Meetings, `M3 was not started:` (or `moved`, `dropped`, `ended`, `postponed`) and teamrig's reason | teamrig refused the press (the meeting was started, ended or dropped since the list was read; `postpone` on a teamrig older than 0.401.0), or it did not finish in 60 seconds. |
 
 ## Limits
@@ -82,6 +84,7 @@ the setup step alone, and a problem a later look finds is a `WARN` line over it.
 | One file read | 4 MiB, about 13,500 register events |
 | Polls | the register when `teamrig events` marks a document it draws, at most every 5 seconds, else every 10 seconds; one tab per team publishes the documents (`teamrig events --publish`) and the others read its files; a file stat every 3 seconds for the other views; a 60 second tick for due and age labels, for Changes and for the Meetings view |
 | Stats | the team folders, the scoped registers' history and the goals of those teams and the teams above them every 3 seconds while the tab shows, folded again only when a history, the scope, the range or the minute moved |
+| Replies | `teamrig read replies --json` (with `--owner` for one session's) every 3 seconds while the tab shows, teamrig answering `unchanged` while its files stand |
 | Meetings | `teamrig meeting list --all --json` every 60 seconds while the view shows, given 30 seconds to answer; a press's run is given 60 seconds |
 | `Waiting`, asked of others | the first 8 asked of other sessions, after the area's own waiting tasks; the heading and the status bar count them all, a dim line the rest |
 | `Done today` | done or dropped on the team's day, the newest 6; the heading and the status bar count them all, a dim line the rest |
