@@ -41,7 +41,7 @@ describe('repliesBlocks', () => {
   test('draws each reply as its kind, ref and title over its facts, first due first as served', () => {
     const blocks = repliesBlocks(read([reply('#12', { kind: 'pull' }), reply('#7', { due: NOW + 3 * HOUR })]), CLOCK)
     expect(words(blocks)).toEqual([
-      ['replies:count', ['2 replies owed by api']],
+      ['replies:count', ['2 replies owed by api', 'Scope  [api]  team']],
       ['replies:#12', ['pull request  #12  About #12', '  by someone · due 15:00 UTC · waiting since 12:00 UTC']],
       ['replies:#7', ['comment  #7  About #7', '  by someone · due 17:00 UTC · waiting since 12:00 UTC']],
     ])
@@ -63,7 +63,7 @@ describe('repliesBlocks', () => {
   test("names the answerer on the team's list, and an assigned wait on either", () => {
     const rows = [reply('#1', { answerer: 'ui', assignedTo: 'ui' }), reply('#2')]
     expect(words(repliesBlocks(read(rows, { scope: 'team' }), CLOCK)).map(([, lines]) => lines[1])).toEqual([
-      undefined,
+      'Scope  api  [team]',
       '  by someone · answers ui (assigned) · due 15:00 UTC · waiting since 12:00 UTC',
       '  by someone · answers api · due 15:00 UTC · waiting since 12:00 UTC',
     ])
@@ -81,7 +81,7 @@ describe('repliesBlocks', () => {
   test('says what could not be read, and when the rows are the ones last read', () => {
     const blocks = repliesBlocks(read([reply('#1')], { problems: ['a reply was left out'], isLastRead: true }), CLOCK)
     expect(words(blocks).slice(0, 3)).toEqual([
-      ['replies:count', ['1 reply owed by api']],
+      ['replies:count', ['1 reply owed by api', 'Scope  [api]  team']],
       ['replies:problem:0', ['WARN a reply was left out']],
       ['replies:last-read', ['WARN the replies show as last read.']],
     ])
@@ -91,6 +91,22 @@ describe('repliesBlocks', () => {
     expect(words(repliesBlocks({ kind: 'reading' }, CLOCK))).toEqual([['replies:note', ['Reading the replies owed…']]])
     expect(words(repliesBlocks({ kind: 'no-team' }, CLOCK))).toEqual([['replies:note', ["No team found: the Replies tab lists the replies the session's team owes."]]])
     expect(words(repliesBlocks({ kind: 'failed', reason: 'teamrig serves no replies.' }, CLOCK))).toEqual([['replies:note', ['The replies owed could not be read: teamrig serves no replies.']]])
+  })
+})
+
+describe('the Scope row', () => {
+  test("picks the session's own replies or the team's: the picked one bracketed, the other a press that picks it", () => {
+    const own = repliesBlocks(read([]), CLOCK)[0]?.rows[1]
+    expect(own?.key).toBe('replies:scope')
+    expect(own?.spans.find(span => span.text === '[api]')).toEqual({ text: '[api]', color: 'accent', bold: true })
+    expect(own?.spans.find(span => span.text === 'team')?.replies).toEqual({ kind: 'scope', scope: 'team' })
+    const team = repliesBlocks(read([], { scope: 'team' }), CLOCK)[0]?.rows[1]
+    expect(team?.spans.find(span => span.text === 'api')?.replies).toEqual({ kind: 'scope', scope: 'own' })
+    expect(team?.spans.find(span => span.text === '[team]')?.replies).toBe(undefined)
+  })
+
+  test('is left out when the pane draws no session, the team the only scope', () => {
+    expect(words(repliesBlocks(read([], { scope: 'team', session: null }), CLOCK))).toEqual([['replies:count', ['No replies the team owes.']]])
   })
 })
 

@@ -1,11 +1,13 @@
 // The Replies tab as blocks of rows (rows.ts, T5800): the replies the team owes on its trackers (replies-source.ts),
-// first due first as teamrig serves them. On top a dim line counting them and saying whose they are, then a WARN line
+// first due first as teamrig serves them. On top a dim line counting them and saying whose they are, under it, when
+// the pane draws a session, a Scope row whose press picks the session's own replies or the team's, then a WARN line
 // for each problem the read named, and for rows a newer read could not replace, a WARN line saying so. Each reply is a
 // block: its kind, its ref (a link to the thread when teamrig gave an `https:` address) and its title, then a dim facts
 // line: the author, who answers it (on the team's list) and whether a leader assigned it, when it is due, in the error
 // colour once the clock passed it, and since when it waits. Pure.
 import type { RepliesView, ReplyKind, ReplyRow } from '../types'
-import { SEPARATOR, single, type Block, type Row, type Span } from './rows'
+import { SEPARATOR, single, type Block, type RepliesPress, type Row, type Span } from './rows'
+import { cells } from './width'
 import { momentWords, type Clock } from './zone'
 
 /** The Replies tab's view name, which leads each of its block keys. */
@@ -14,6 +16,8 @@ export const VIEW = 'replies'
 const INDENT: Span = { text: '  ' }
 /** Between a reply's kind, its ref and its title. */
 const GAP = '  '
+/** Between the Scope row's label and each of its choices. */
+const PICK_GAP = '  '
 
 /** Each kind of thread as a reply's head names it. */
 export const KIND_WORDS: Readonly<Record<ReplyKind, string>> = {
@@ -40,6 +44,24 @@ export function countText(view: Read): string {
   const count = view.rows.length === 1 ? '1 reply' : `${view.rows.length} replies`
   if (view.scope === 'own' && view.session !== null) return view.rows.length === 0 ? `No replies owed by ${view.session}.` : `${count} owed by ${view.session}`
   return view.rows.length === 0 ? 'No replies the team owes.' : `${count} the team owes`
+}
+
+/** A Scope row's choice: the picked one in brackets, no press; another a press that picks it. */
+function choiceSpan(label: string, picked: boolean, press: RepliesPress): Span {
+  return picked ? { text: `[${label}]`, color: 'accent', bold: true } : { text: label, replies: press }
+}
+
+/** The Scope row: the session's own replies, labelled by the session, or the team's; a wrapped line under the first choice. */
+export function scopeRow(scope: Read['scope'], session: string): Row {
+  const choices = [choiceSpan(session, scope === 'own', { kind: 'scope', scope: 'own' }), choiceSpan('team', scope === 'team', { kind: 'scope', scope: 'team' })]
+  const label = 'Scope'
+  return { key: `${VIEW}:scope`, spans: [{ text: label, bold: true }, ...choices.flatMap(choice => [{ text: PICK_GAP }, choice])], hang: { text: ' '.repeat(cells(label + PICK_GAP)) } }
+}
+
+/** The count line, and under it the Scope row when the pane draws a session to pick its own replies by. */
+function headBlock(view: Read): Block {
+  const count: Row = { key: `${VIEW}:count`, spans: [{ text: countText(view), dim: true }] }
+  return { key: `${VIEW}:count`, rows: view.session === null ? [count] : [count, scopeRow(view.scope, view.session)] }
 }
 
 /** The reply's ref, a link to its thread when teamrig gave one the pane may open. */
@@ -85,8 +107,7 @@ export function repliesBlocks(view: RepliesView, clock: Clock): Block[] {
     case 'replies': {
       const problems = view.problems.map((problem, i) => warning(`${VIEW}:problem:${i}`, problem))
       const lastRead = view.isLastRead ? [warning(`${VIEW}:last-read`, 'the replies show as last read.')] : []
-      const count = single(`${VIEW}:count`, [{ text: countText(view), dim: true }])
-      return [count, ...problems, ...lastRead, ...view.rows.map(row => replyBlock(row, view.scope, clock))]
+      return [headBlock(view), ...problems, ...lastRead, ...view.rows.map(row => replyBlock(row, view.scope, clock))]
     }
   }
 }
