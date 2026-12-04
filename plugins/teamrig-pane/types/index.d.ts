@@ -744,6 +744,28 @@ export type StatsView =
   | { readonly kind: 'no-team' }
   | { readonly kind: 'failed'; readonly reason: string }
 
+/** Whose replies the Replies view lists: those the pane's session answers, or every one the team owes. */
+export type RepliesScope = 'own' | 'team'
+
+/**
+ * What the Replies view draws (hooks/replies-source.ts): the scope read (`team` when the pane draws no session), the
+ * session it names, the replies owed first due first, and the lines of what teamrig or the pane could not serve, with
+ * whether the rows are the ones last read because a newer read failed. Or that it is not read yet, that the pane has
+ * no team, or why no read worked yet.
+ */
+export type RepliesView =
+  | {
+      readonly kind: 'replies'
+      readonly scope: RepliesScope
+      readonly session: string | null
+      readonly rows: readonly ReplyRow[]
+      readonly problems: readonly string[]
+      readonly isLastRead: boolean
+    }
+  | { readonly kind: 'reading' }
+  | { readonly kind: 'no-team' }
+  | { readonly kind: 'failed'; readonly reason: string }
+
 /** A meeting's status as teamrig keeps it (its meeting schedule's statuses). */
 export type MeetingStatus = 'scheduled' | 'started' | 'done' | 'dropped'
 
