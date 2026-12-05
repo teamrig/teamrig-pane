@@ -1,4 +1,5 @@
 // Copied from teamrig's src/config/types.ts by scripts/sync-core.ts: change it there, then run the sync.
+import { TERMINAL_IDS } from '../composition/adapters.ts';
 import type { JsonRecord } from '../core/guards.ts';
 import type { TaskStatus } from '../register/model.ts';
 import type { ItemType } from '../register/events.ts';
@@ -98,6 +99,12 @@ export interface RegisterConfig {
   readonly secretPatterns: readonly string[];
   /** Whether `add` needs `--description`, what the task is and why in plain words, and `update` refuses to clear one. */
   readonly requireDescription: boolean;
+  /**
+   * The score, from 0 to 1, at which an active task counts as like a new one: `add` names the tasks at or above it
+   * (the cosine of their TF-IDF word vectors, src/issues/similar.ts), so a duplicate is seen before it is worked on.
+   * Higher lists fewer, closer tasks; 1 lists only near-copies.
+   */
+  readonly similarThreshold: number;
   readonly requireEvidenceOnDone: boolean;
   readonly requireSkillOnDone: boolean;
   /** Statuses that cannot be set without a note. */
@@ -642,6 +649,14 @@ export function isUiMode(value: unknown): value is UiMode {
   return UI_MODES.some((mode) => mode === value);
 }
 
+/**
+ * One outside terminal host the owner pinned (docs/design/public-interface.md, Terminals as a protocol): a program of
+ * one file by its own sha256, or a host of more files by its manifest's.
+ */
+export type TerminalHostPin =
+  | { readonly path: string; readonly sha256: string; readonly args: readonly string[] }
+  | { readonly manifest: string; readonly sha256: string; readonly args: readonly string[] };
+
 /** The dedicated UI `teamrig ui` starts (T4761): always the released UI this teamrig pins (T5129). */
 export interface UiConfig {
   readonly mode: UiMode;
@@ -826,7 +841,9 @@ export interface GithubConfig {
   readonly probeSeconds: number;
   /**
    * Whether the automatic sync also sends the status push (`issue sync --push --yes`), so each issue a task holds
-   * shows the task's status without a session running it. It sends labels and assignees only: a close waits
+   * shows the task's status without a session running it. A due date or a start claims the issue for the session's
+   * login; a drop, or open again with no due date after a start, takes off only the assignees the push set (T4578). It sends
+   * labels and assignees only: a close waits
    * for a session's `issue sync --push --yes` (security verdict F1 on T2876).
    * Off by default: read the push's dry run first.
    */
@@ -1094,10 +1111,11 @@ export interface BudgetConfig {
    */
   readonly pinRateToLimit: boolean;
   /**
-   * This home's fixed part of the account's week, in %, when two homes share one Claude account: the account's main
-   * lead sets it each week, and this home's day, its spare and the week left are read against that part, never
-   * against what the other home leaves. Below 100 needs `pinRateToLimit`. Unset: the team above's (`AccountBudget`),
-   * else 100, the whole week.
+   * This home's part of what the account has left of the week, in %, when two homes share one Claude account: the
+   * account's main lead sets it. This home's day, its spare and the week left are its own use so far plus that part of
+   * what the account has left to `targetPct`, never what the other home leaves, so a part set mid-week (a machine
+   * move) paces from then on. Below 100 needs `pinRateToLimit`. Unset: the team above's (`AccountBudget`), else 100,
+   * the whole week.
    */
   readonly homePartPct: number;
   /**
@@ -1673,14 +1691,23 @@ export interface ReplyTargetHours {
 export interface RepliesConfig {
   /** Past 75% of its target a thread's owner is reminded once; past the target the lead is told it is late. */
   readonly targetHours: ReplyTargetHours;
+  /**
+   * An active contributor's target, in hours: a thread waiting on one is due by the shorter of this and its kind's
+   * target, and its 75% reminder wakes the owner. Set to a kind's target or more, it leaves that kind as it is.
+   */
+  readonly activeTargetHours: number;
+  /** How many days after an outside author's last pull request into the team's repositories they count as active. */
+  readonly activeDays: number;
+  /** Tracker logins that count as active contributors with no recent pull request, kept in lowercase. */
+  readonly contributors: readonly string[];
 }
 
 /**
  * Where `teamrig open` opens a session's tab: `auto` picks tmux inside tmux, else the platform's
  * terminal; `headless` runs the session with no window, an opt-in `auto` never picks (T5093); `print` opens nothing
- * and prints the command to run.
+ * and prints the command to run. Between them, each terminal of the adapter table, in its order (T6335).
  */
-export const TERMINALS = ['auto', 'tmux', 'windows-terminal', 'macos-terminal', 'gnome-terminal', 'konsole', 'x-terminal-emulator', 'headless', 'print'] as const;
+export const TERMINALS = ['auto', ...TERMINAL_IDS, 'print'] as const;
 export type TerminalChoice = (typeof TERMINALS)[number];
 
 export function isTerminalChoice(value: unknown): value is TerminalChoice {
@@ -1699,7 +1726,7 @@ export interface HeadroomConfig {
    * limit its page files can grow to.
    */
   readonly commitMaxPct: number;
-  /** How long, in minutes, a session stays quiet before `teamrig close` may end it. */
+  /** How long, in minutes, a session stays quiet before `teamrig close` may end it, unless its refresh is ready. */
   readonly closeIdleMinutes: number;
   /**
    * The MB free memory must keep with a new tab and the tabs still loading counted; unset, what queued steps keep free
@@ -1758,8 +1785,15 @@ export interface IdleConfig {
 
 export interface OpenConfig {
   readonly terminal: TerminalChoice;
-  /** Each tab of the team's sessions opens in a window of the team's own, apart from other teams' (Windows Terminal). */
+  /** Each tab of the team's sessions opens in a window of the team's own, apart from other teams', where the terminal's adapter names windows (`pane.window`). */
   readonly teamWindow: boolean;
+  /**
+   * Each start of a session (`teamrig open`, a restart, a reopen) runs its AI CLI under `teamrig run`, so the task view
+   * is drawn over the session's own tab on the overlay key (docs/design/overlay.md); off, the AI CLI starts directly.
+   */
+  readonly overlay: boolean;
+  /** The key that draws the task view over the tab and closes it: Ctrl with a letter, \\ or ], such as `Ctrl+]` (T6118). */
+  readonly overlayKey: string;
   readonly headroom: HeadroomConfig;
   readonly idle: IdleConfig;
   /** The sandbox and approval every start of the team's sessions passes the host; unset, the host's own (T6012). */
@@ -1812,6 +1846,18 @@ export type WipMode = (typeof WIP_MODES)[number];
 
 export function isWipMode(value: unknown): value is WipMode {
   return WIP_MODES.some((mode) => mode === value);
+}
+
+/**
+ * When the WIP rule holds a class past its share of the week (`focus.allocationPolicy`, #2769): `work-conserving`
+ * only while its owner has work of a class under its share that can move, so a session never idles on a plan for the
+ * week; `fixed` until the week resets, whatever else its owner can do.
+ */
+export const ALLOCATION_POLICIES = ['work-conserving', 'fixed'] as const;
+export type AllocationPolicy = (typeof ALLOCATION_POLICIES)[number];
+
+export function isAllocationPolicy(value: unknown): value is AllocationPolicy {
+  return ALLOCATION_POLICIES.some((policy) => policy === value);
 }
 
 /**
@@ -1894,6 +1940,8 @@ export interface FocusConfig {
   readonly wip: FocusWipConfig;
   /** The percent of the whole week each class is planned to take, by class; the shares sum to 100. */
   readonly allocation: Readonly<Record<string, number>>;
+  /** When a class past its share has its starts held: while its owner has other work that can move, or all week. */
+  readonly allocationPolicy: AllocationPolicy;
   /** How long a Roadmap task may wait on a leader's decision or approval before it is flagged. */
   readonly leaderWaitMinutes: number;
   /** The days without an event after which an Improvements task is parked out of list, plan, check and start. */
@@ -1959,6 +2007,8 @@ export interface TeamLink {
   readonly project?: string;
   /** Set when the team left a tree and became a root team (`teamrig team detach`, T5469); never beside a parent. */
   readonly detached?: TeamDetached;
+  /** Set while the team is frozen here, moved to another machine (`teamrig team moved`, T6037); `team unmove` drops it. */
+  readonly moved?: TeamMoved;
 }
 
 /**
@@ -1974,6 +2024,17 @@ export interface TeamDetached {
   readonly away: readonly string[];
 }
 
+/**
+ * A team moved to another machine (T5476 design, close the old side; T6037): its files stay here for a rollback, but
+ * every write of it is refused until `team unmove` thaws it, so two copies of one team never both work.
+ */
+export interface TeamMoved {
+  /** The machine the team moved to, as the owner named it. */
+  readonly to: string;
+  /** When the owner froze it, an ISO 8601 time in UTC. */
+  readonly at: string;
+}
+
 /** The owner's daily meeting in the lead's tab (T2512). */
 export interface MeetingConfig {
   /**
@@ -1983,7 +2044,8 @@ export interface MeetingConfig {
    */
   readonly panel: { readonly enabled: boolean };
   /**
-   * The spotlight while a meeting is open, Windows Terminal on Windows only: every screen dimmed by `dim` (the overlay's
+   * The spotlight while a meeting is open, on Windows in a terminal that declares its window class (`place.windowClass`,
+   * Windows Terminal's today): every screen dimmed by `dim` (the overlay's
    * opacity) but the window holding the lead's tab, click-through and never taking the focus (src/meeting/spotlight.ts).
    * A CRITICAL message the meeting hold lets through to the lead lifts the dimming for `breakthroughSeconds`, so the
    * owner sees the break-through at once; it comes back by itself after that (T2524).
@@ -2071,6 +2133,8 @@ export interface KitConfig {
    * it (plugin-api/connector.ts), so the core never learns a connector's settings.
    */
   readonly connectors: Readonly<Record<string, JsonRecord>>;
+  /** The outside terminal hosts the owner pinned, by name. */
+  readonly terminalHosts: Readonly<Record<string, TerminalHostPin>>;
   readonly alerts: AlertsConfig;
   readonly decisions: DecisionsConfig;
   /**
