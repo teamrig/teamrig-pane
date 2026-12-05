@@ -43,27 +43,26 @@ then restart or resume the session. No other setting is needed.
 
 ```sh
 claude plugin marketplace add GeneralA6/teamrig-pane
-claude plugin install teamrig-ui@teamrig-ui
+claude plugin install teamrig-ui@teamrig-pane
 ```
 
 Claude Code moves an install only when the version in the plugin's `plugin.json` rises, and every release
 raises it. To take the newest one:
 
 ```sh
-claude plugin marketplace update teamrig-ui
-claude plugin update teamrig-ui@teamrig-ui
+claude plugin marketplace update teamrig-pane
+claude plugin update teamrig-ui@teamrig-pane
 ```
 
 Then run `/reload-plugins` in each open session, or restart it.
 
-An install from before the rename is `teamrig-pane@teamrig-pane`: it keeps working, but Claude Code knows the
-marketplace only by its old name, so moving to teamrig-ui adds the marketplace again:
+An install from before the rename is `teamrig-pane@teamrig-pane`: it keeps working and updating. To move to
+teamrig-ui, refresh the marketplace, then swap the plugin:
 
 ```sh
+claude plugin marketplace update teamrig-pane
 claude plugin uninstall teamrig-pane@teamrig-pane
-claude plugin marketplace remove teamrig-pane
-claude plugin marketplace add GeneralA6/teamrig-pane
-claude plugin install teamrig-ui@teamrig-ui
+claude plugin install teamrig-ui@teamrig-pane
 ```
 
 With both installed, teamrig-pane stands down at each session start (a toast says so), so one pane docks.
