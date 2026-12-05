@@ -7,7 +7,8 @@ import { deployTargetsOf } from '../delivery/targets.ts';
 import { ADDRESS_PATTERN, splitAddress } from '../core/address.ts';
 import { isRecord, type JsonRecord } from '../core/guards.ts';
 import { isHomePath } from './home-path.ts';
-import { isReservedName, NAME_PATTERN, NAME_RULE, RESERVED_NAMES } from '../core/ids.ts';
+import { DELIVERY_NAME, isProjectName } from './project-name.ts';
+import { isReservedName, MACHINE_NAME_PATTERN, MACHINE_NAME_RULE, NAME_PATTERN, NAME_RULE, RESERVED_NAMES } from '../core/ids.ts';
 import { isMinuteInSpan, parseUtcDeadline, utcMinuteOf } from '../core/time.ts';
 import { TimeZone } from '../core/zone.ts';
 import { FOLLOWUP_STATUSES, isTaskStatus, LEGACY_WAITING_HINT, LEGACY_WAITING_STATUS, REVIEW_STATUSES, SESSION_NAME, TASK_ID, TASK_STATUSES, WORK_CLASS_NAME, type TaskStatus } from '../register/model.ts';
@@ -83,6 +84,7 @@ import {
 import { OWNER_PROOF_ADAPTERS, isOwnerProofAdapterId } from '../owner-proof/port.ts';
 import { SIGNATURE_ALGORITHMS, isSignatureAlgorithm, pinKeyProblem, type PinnedKey } from '../owner-proof/pin.ts';
 import { isApprovalWord, isEffort, isModel, isSandboxName, isTerminalName } from './launch.ts';
+import { overlayKeyOf } from '../overlay/key-name.ts';
 import {
   APPLY_FLAG_PATTERN,
   BUDGET_ACCOUNT_MAX_LENGTH,
@@ -100,6 +102,7 @@ import {
   REVIEW_PATH_LIMITS,
   RULE_CONFLICT_LIMITS,
   SERVICE_ROLE_LIMITS,
+  TERMINAL_HOST_LIMITS,
 } from './limits.ts';
 import { HIRE_CAP_DROPPED, IDLE_RETIRE_DROPPED, LARGE_WINDOW_DROPPED } from './migrate.ts';
 import { ConfigReader, describe, isValidRegex, shortLine, type Check, type ConfigIssue } from './reader.ts';
@@ -230,10 +233,14 @@ import {
   type FocusScoreConfig,
   isWipMode,
   WIP_MODES,
+  ALLOCATION_POLICIES,
+  isAllocationPolicy,
   type MeetingConfig,
   type PriorityConfig,
   type TeamDetached,
+  type TeamMoved,
   type TeamLink,
+  type TerminalHostPin,
   type TurnLogConfig,
   type UiConfig,
   UI_MODES,
@@ -414,11 +421,15 @@ function isFullPathLine(text: string): boolean {
   return !/[\r\n]/.test(text) && (ABSOLUTE_PATH.test(text) || isHomePath(text));
 }
 
-/** A folder named in full, on one line: a relative one would turn on whichever folder a command runs in. */
-const isAbsoluteFolder: Check<string> = (text) => (isFullPathLine(text) ? undefined : 'expected an absolute folder path, or one from ~/, on one line');
-
 /** A file named in full, on one line: a hook reads it from whichever folder its session runs in. */
 const isAbsoluteFile: Check<string> = (text) => (isFullPathLine(text) ? undefined : 'expected an absolute file path, or one from ~/, on one line');
+
+/**
+ * A project folder named in full, on one line (a relative one would turn on whichever folder a command runs in), or by
+ * its repository's name in `delivery.repos` (`resolveProjectNames`, T5943).
+ */
+const isProjectFolder: Check<string> = (text) =>
+  isFullPathLine(text) || isProjectName(text) ? undefined : 'expected an absolute folder path, one from ~/, or the name of a repository in delivery.repos, on one line';
 
 /** The owner gate `typed` names, as `ownerGates` spells it, case aside; undefined when it names none. */
 function ownerGateNamed(typed: string, ownerGates: readonly string[]): string | undefined {
@@ -506,7 +517,7 @@ function readLaunch(read: ConfigReader, raw: JsonRecord, sessions: readonly stri
     }
     const model = read.optionalString(entry, 'model', path, isModel);
     const effort = read.optionalString(entry, 'effort', path, isEffort);
-    const project = read.optionalString(entry, 'project', path, isAbsoluteFolder);
+    const project = read.optionalString(entry, 'project', path, isProjectFolder);
     const terminal = read.optionalString(entry, 'terminal', path, isTerminalName);
     launch[id] = {
       ...(model === undefined ? {} : { model }),
@@ -531,12 +542,17 @@ function readTeam(read: ConfigReader, raw: JsonRecord): TeamLink | undefined {
   }
   const id = read.requiredString(section, 'id', 'team', isSessionName);
   const parent = read.optionalString(section, 'parent', 'team', isSessionName);
-  const project = read.optionalString(section, 'project', 'team', isAbsoluteFolder);
+  const project = read.optionalString(section, 'project', 'team', isProjectFolder);
   if (id === '') {
     return undefined;
   }
   const detached = readDetached(read, section);
-  const where = { ...(project === undefined ? {} : { project }), ...(detached === undefined || parent !== undefined ? {} : { detached }) };
+  const moved = readMoved(read, section);
+  const where = {
+    ...(project === undefined ? {} : { project }),
+    ...(detached === undefined || parent !== undefined ? {} : { detached }),
+    ...(moved === undefined ? {} : { moved }),
+  };
   if (detached !== undefined && parent !== undefined) {
     read.report('team.detached', 'is set beside team.parent; a detached team is a root team: drop one of them');
   }
@@ -562,6 +578,22 @@ function readDetached(read: ConfigReader, team: JsonRecord): TeamDetached | unde
   }
   const away = read.stringList(section, 'away', 'team.detached', [], (id) => (TASK_ID.test(id) ? undefined : 'expected a task id such as T12'), CONFIG_LIMITS.detachedAway.maxItems);
   return read.issues.length > issues || firstId === undefined ? undefined : { from, firstId, away };
+}
+
+/** The UTC time `team moved` writes: a full ISO 8601 time, as `Date.prototype.toISOString` prints it. */
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+
+/** `team.moved` (T6037): the machine the team moved to and when it was frozen here. */
+function readMoved(read: ConfigReader, team: JsonRecord): TeamMoved | undefined {
+  const value = team['moved'];
+  const section = read.section(team, 'moved', 'team');
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const issues = read.issues.length;
+  const to = read.requiredString(section, 'to', 'team.moved', (name) => (MACHINE_NAME_PATTERN.test(name) ? undefined : `expected a machine name: ${MACHINE_NAME_RULE}`));
+  const at = read.requiredString(section, 'at', 'team.moved', (time) => (ISO_UTC.test(time) && !Number.isNaN(Date.parse(time)) ? undefined : 'expected a UTC time such as 2026-12-04T13:00:00.000Z'));
+  return read.issues.length > issues ? undefined : { to, at };
 }
 
 /**
@@ -723,6 +755,7 @@ export function parseConfig(raw: JsonRecord, above?: AccountBudget): ConfigParse
     sync: parseSync(read, read.section(raw, 'sync', '')),
     serviceRoles: parseServiceRoles(read, read.section(raw, 'serviceRoles', ''), sessions),
     connectors: parseConnectors(read, read.section(raw, 'connectors', '')),
+    terminalHosts: parseTerminalHosts(read, read.section(raw, 'terminalHosts', '')),
     alerts: parseAlerts(read, read.section(raw, 'alerts', '')),
     decisions: {
       batchTimesUtc: read.stringList(decisions, 'batchTimesUtc', 'decisions', DEFAULT_DECISIONS.batchTimesUtc, isUtcTime, CONFIG_LIMITS.decisionBatchTimes.maxItems),
@@ -752,7 +785,29 @@ export function parseConfig(raw: JsonRecord, above?: AccountBudget): ConfigParse
     launch,
     paths: parsePaths(read, read.section(raw, 'paths', '')),
   };
-  return { config, issues: read.issues, warnings: read.warnings };
+  return { config: withKnownProjectNames(read, config), issues: read.issues, warnings: read.warnings };
+}
+
+/**
+ * `config` with each project key that names no repository of `delivery.repos` reported and left out, so no reader
+ * takes the name for a folder under the one it runs in (T5943).
+ */
+function withKnownProjectNames(read: ConfigReader, config: KitConfig): KitConfig {
+  const known = Object.keys(config.delivery.repos);
+  const unknown = (project: string | undefined, path: string): boolean => {
+    if (project === undefined || !isProjectName(project) || known.includes(project)) {
+      return false;
+    }
+    read.report(path, `names no repository in delivery.repos (${known.length === 0 ? 'none is set' : known.join(', ')})`);
+    return true;
+  };
+  const withoutProject = <T extends { readonly project?: string }>(entry: T): Omit<T, 'project'> => {
+    const { project: _dropped, ...rest } = entry;
+    return rest;
+  };
+  const team = config.team === undefined || !unknown(config.team.project, 'team.project') ? config.team : withoutProject(config.team);
+  const launch = Object.fromEntries(Object.entries(config.launch).map(([id, entry]) => [id, unknown(entry.project, `launch.${id}.project`) ? withoutProject(entry) : entry]));
+  return { ...config, ...(team === undefined ? {} : { team }), launch };
 }
 
 /**
@@ -1104,6 +1159,52 @@ function parseConnectors(read: ConfigReader, raw: JsonRecord): Record<string, Js
   return connectors;
 }
 
+const isSha256: Check<string> = (text) => (TERMINAL_HOST_LIMITS.sha256Pattern.test(text) ? undefined : 'expected a sha256: 64 lowercase hex characters');
+
+/**
+ * `terminalHosts`: each outside host's pin under its name. A pin that names no program, or both a file and a manifest,
+ * is an issue and is left out, so teamrig never runs a host on half a pin.
+ */
+function parseTerminalHosts(read: ConfigReader, raw: JsonRecord): Record<string, TerminalHostPin> {
+  const names = Object.keys(raw);
+  if (names.length > TERMINAL_HOST_LIMITS.maxHosts) {
+    read.report('terminalHosts', `pins ${names.length} hosts; at most ${TERMINAL_HOST_LIMITS.maxHosts}`);
+    return {};
+  }
+  const hosts: Record<string, TerminalHostPin> = {};
+  for (const name of names) {
+    const path = `terminalHosts.${name}`;
+    if (!TERMINAL_HOST_LIMITS.namePattern.test(name)) {
+      read.report(path, 'expected a host name: lower-case words joined by -');
+      continue;
+    }
+    const entry = read.objectItem(raw[name], path);
+    const pin = entry === undefined ? undefined : parseTerminalHostPin(read, entry, path);
+    if (pin !== undefined) {
+      hosts[name] = pin;
+    }
+  }
+  return hosts;
+}
+
+function parseTerminalHostPin(read: ConfigReader, entry: JsonRecord, at: string): TerminalHostPin | undefined {
+  const issues = read.issues.length;
+  const path = read.optionalString(entry, 'path', at, isAbsoluteFile);
+  const manifest = read.optionalString(entry, 'manifest', at, isAbsoluteFile);
+  const sha256 = read.requiredString(entry, 'sha256', at, isSha256);
+  const args = read.stringList(entry, 'args', at, [], shortLine(TERMINAL_HOST_LIMITS.argMaxLength), TERMINAL_HOST_LIMITS.maxArgs);
+  if ((entry['path'] === undefined) === (entry['manifest'] === undefined)) {
+    read.report(at, 'expected one of path (a host of one file) and manifest (its teamrig-host.json)');
+  }
+  if (read.issues.length > issues) {
+    return undefined;
+  }
+  if (manifest !== undefined) {
+    return { manifest, sha256, args };
+  }
+  return path === undefined ? undefined : { path, sha256, args };
+}
+
 /** The shape of a command name in the table (`issue close`): a name of this shape the table lacks may be a newer one. */
 const COMMAND_NAME_SHAPE = /^[a-z][a-z-]*(?: [a-z][a-z-]*){1,3}$/;
 
@@ -1296,7 +1397,7 @@ const isPathText: Check<string> = (text) => (text.trim() === '' ? 'expected a pa
 
 /** A repository's or a deploy target's name in the delivery block. */
 const isDeliveryName: Check<string> = (name) =>
-  /^[a-z0-9][a-z0-9._-]*$/.test(name) ? undefined : 'expected a name: lowercase letters, digits, ., _ or -, from a letter or digit';
+  DELIVERY_NAME.test(name) ? undefined : 'expected a name: lowercase letters, digits, ., _ or -, from a letter or digit';
 
 function parseDelivery(read: ConfigReader, raw: JsonRecord): DeliveryConfig {
   const path = 'delivery';
@@ -1831,6 +1932,7 @@ function parseRegister(read: ConfigReader, raw: JsonRecord): RegisterConfig {
     maxText: read.integer(raw, 'maxText', path, defaults.maxText, { min: 20, max: 5_000 }),
     secretPatterns: read.stringList(raw, 'secretPatterns', path, defaults.secretPatterns, isValidRegex),
     requireDescription: read.boolean(raw, 'requireDescription', path, defaults.requireDescription),
+    similarThreshold: read.number(raw, 'similarThreshold', path, defaults.similarThreshold, CONFIG_LIMITS.registerSimilarThreshold),
     requireEvidenceOnDone: read.boolean(raw, 'requireEvidenceOnDone', path, defaults.requireEvidenceOnDone),
     requireSkillOnDone: read.boolean(raw, 'requireSkillOnDone', path, defaults.requireSkillOnDone),
     requireNoteOn: read.list(
@@ -2056,11 +2158,19 @@ function parseOtherAreas(read: ConfigReader, raw: JsonRecord, path: string): Oth
   return isOtherAreaListing(listing) ? listing : DEFAULT_SKILLS.otherAreas;
 }
 
+/** Why a named overlay key cannot be read, or nothing for one it can (src/overlay/key-name.ts). */
+function overlayKeyRefusal(name: string): string | undefined {
+  const read = overlayKeyOf(name);
+  return read.kind === 'refused' ? read.why : undefined;
+}
+
 function parseOpen(read: ConfigReader, raw: JsonRecord, sessions: readonly string[]): OpenConfig {
   const terminal = read.string(raw, 'terminal', 'open', DEFAULT_OPEN.terminal, isTerminalName);
   return {
     terminal: isTerminalChoice(terminal) ? terminal : DEFAULT_OPEN.terminal,
     teamWindow: read.boolean(raw, 'teamWindow', 'open', DEFAULT_OPEN.teamWindow),
+    overlay: read.boolean(raw, 'overlay', 'open', DEFAULT_OPEN.overlay),
+    overlayKey: read.string(raw, 'overlayKey', 'open', DEFAULT_OPEN.overlayKey, overlayKeyRefusal),
     headroom: parseHeadroom(read, read.section(raw, 'headroom', 'open')),
     idle: parseIdle(read, read.section(raw, 'idle', 'open'), sessions),
     restriction: parseRestriction(read, read.section(raw, 'restriction', 'open'), sessions),
@@ -2203,6 +2313,8 @@ function parseFocus(read: ConfigReader, raw: JsonRecord): FocusConfig {
   const classes = problems.length === 0 ? named : pickClasses(defaults);
   const wip = read.section(raw, 'wip', path);
   const mode = read.string(wip, 'mode', `${path}.wip`, defaults.wip.mode, oneOf(WIP_MODES));
+  // A value that is no policy reads as fixed, the narrow side of an owner gate; left out, the default.
+  const allocationPolicy = raw['allocationPolicy'] === undefined ? defaults.allocationPolicy : read.string(raw, 'allocationPolicy', path, 'fixed', oneOf(ALLOCATION_POLICIES));
   const expedite = read.section(raw, 'expedite', path);
   const improvementsDay = read.string(raw, 'improvementsDay', path, defaults.improvementsDay, oneOf(WEEKDAYS));
   read.dropped(raw, 'maxOpenSlices', path, 'a cap across the tree let a lead fill it with its own team; each session keeps focus.slicesPerSession open');
@@ -2220,6 +2332,7 @@ function parseFocus(read: ConfigReader, raw: JsonRecord): FocusConfig {
       mode: isWipMode(mode) ? mode : defaults.wip.mode,
       maxInProgress: read.integer(wip, 'maxInProgress', `${path}.wip`, defaults.wip.maxInProgress, FOCUS_MAX_IN_PROGRESS),
     },
+    allocationPolicy: isAllocationPolicy(allocationPolicy) ? allocationPolicy : 'fixed',
     leaderWaitMinutes: read.integer(raw, 'leaderWaitMinutes', path, defaults.leaderWaitMinutes, FOCUS_LEADER_WAIT_MINUTES),
     parkAfterDays: read.integer(raw, 'parkAfterDays', path, defaults.parkAfterDays, FOCUS_PARK_AFTER_DAYS),
     plannedTargetPct: read.integer(raw, 'plannedTargetPct', path, defaults.plannedTargetPct, FOCUS_PERCENT),
@@ -2599,13 +2712,41 @@ function parseRush(read: ConfigReader, raw: JsonRecord): RushConfig {
   return { pokeAfterMinutes: read.integer(raw, 'pokeAfterMinutes', 'rush', DEFAULT_RUSH.pokeAfterMinutes, CONFIG_LIMITS.rushPokeAfterMinutes) };
 }
 
-/** `replies`: how many hours each kind of thread may wait for an answer of ours. */
+/** `replies`: how many hours each kind of thread may wait for an answer of ours, and an active contributor's faster clock. */
 function parseReplies(read: ConfigReader, raw: JsonRecord): RepliesConfig {
   const path = 'replies.targetHours';
   const hours = read.section(raw, 'targetHours', 'replies');
   const target = (kind: keyof RepliesConfig['targetHours']): number =>
     read.integer(hours, kind, path, DEFAULT_REPLIES.targetHours[kind], CONFIG_LIMITS.repliesTargetHours);
-  return { targetHours: { security: target('security'), bug: target('bug'), pull: target('pull'), comment: target('comment'), feature: target('feature') } };
+  return {
+    targetHours: { security: target('security'), bug: target('bug'), pull: target('pull'), comment: target('comment'), feature: target('feature') },
+    activeTargetHours: read.integer(raw, 'activeTargetHours', 'replies', DEFAULT_REPLIES.activeTargetHours, CONFIG_LIMITS.repliesTargetHours),
+    activeDays: read.integer(raw, 'activeDays', 'replies', DEFAULT_REPLIES.activeDays, CONFIG_LIMITS.repliesActiveDays),
+    contributors: readContributors(read, raw),
+  };
+}
+
+/**
+ * `replies.contributors`: tracker logins, any tracker's (an account id may hold a colon), so only a short line with no
+ * space; kept in lowercase, matched without case. One listed twice is reported and kept once.
+ */
+function readContributors(read: ConfigReader, raw: JsonRecord): string[] {
+  const { maxItems, maxLength } = CONFIG_LIMITS.repliesContributors;
+  const logins: string[] = [];
+  for (const listed of read.stringList(raw, 'contributors', 'replies', DEFAULT_REPLIES.contributors, shortLine(maxLength, noSpace), maxItems)) {
+    const key = listed.toLowerCase();
+    if (logins.includes(key)) {
+      read.report('replies.contributors', `${describe(listed)} is listed twice`);
+      continue;
+    }
+    logins.push(key);
+  }
+  return logins;
+}
+
+/** A login: not empty, no space in it. */
+function noSpace(value: string): string | undefined {
+  return value === '' || /\s/.test(value) ? 'expected a login: not empty, no space' : undefined;
 }
 
 function parsePaths(read: ConfigReader, raw: JsonRecord): PathsConfig {

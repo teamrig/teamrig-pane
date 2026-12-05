@@ -80,6 +80,7 @@ export const CONFIG_LIMITS = {
   closedDays: { min: 1, max: 365 },
   githubProbeSeconds: { min: 0, max: 3600 },
   similarThreshold: { min: 0, max: 1 },
+  registerSimilarThreshold: { min: 0, max: 1 },
   githubFollowMax: { min: 0, max: 100 },
   /** A few people own design talk; a GitHub login is at most 39 characters. */
   githubDesignAssignees: { maxItems: 10, maxLength: 39 },
@@ -121,6 +122,8 @@ export const CONFIG_LIMITS = {
   burstMaxHires: { min: 0, max: 20 },
   rushPokeAfterMinutes: { min: 1, max: 120 },
   repliesTargetHours: { min: 1, max: 720 },
+  repliesActiveDays: { min: 1, max: 365 },
+  repliesContributors: { maxItems: 100, maxLength: 128 },
   queueLockTtlMinutes: { min: 11, max: 1440 },
   queueMaxRunMinutes: { min: 1, max: 1430 },
   queueSmallMaxRunMinutes: { min: 1, max: 1430 },
@@ -239,6 +242,15 @@ export const SERVICE_ROLE_LIMITS = {
 export const CONNECTOR_LIMITS = {
   maxConnectors: 16,
   idPattern: /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/,
+} as const;
+
+/** Bounds on `terminalHosts`: how many outside hosts a team pins, a host's name, its sha256 and its arguments. */
+export const TERMINAL_HOST_LIMITS = {
+  maxHosts: 8,
+  namePattern: /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/,
+  sha256Pattern: /^[0-9a-f]{64}$/,
+  maxArgs: 32,
+  argMaxLength: 1024,
 } as const;
 
 /** Bounds on the fields of one review gate entry (`pushGuard.reviewPaths`). */
