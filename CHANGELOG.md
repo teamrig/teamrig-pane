@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.90.0](https://github.com/teamrig/teamrig-pane/compare/teamrig-pane-v0.89.0...teamrig-pane-v0.90.0) (2026-12-04)
+
+
+### Features
+
+* **pane:** a Replies tab lists the replies the team owes, the session's own or the lead's whole team (T5800) ([07f8c70](https://github.com/teamrig/teamrig-pane/commit/07f8c707097c0835992cc00f92ce49b19463c273))
+* **pane:** a Scope row on the Replies tab picks the session's own replies or the team's (T5800) ([a96842b](https://github.com/teamrig/teamrig-pane/commit/a96842b4190994d3c6fe04b710c1196725884c12))
+* **pane:** read teamrig's replies document into the rows a Replies view draws (T5800) ([039397c](https://github.com/teamrig/teamrig-pane/commit/039397c017066bcd62efa4d969ad886958900929))
+* **pane:** the Replies tab's source reads the replies owed while the tab shows (T5800) ([236e9d4](https://github.com/teamrig/teamrig-pane/commit/236e9d455a0c8133ecafa36020827af016575db6))
+* **ui:** teamrig ui reads the register on teamrig's event stream, as the dock does (T5066) ([58eec66](https://github.com/teamrig/teamrig-pane/commit/58eec666356116e8eb5ca67c775b4156a128bd5a))
+* **ui:** the UI's processes follow a program as a spawn stream (T5066) ([06e1e61](https://github.com/teamrig/teamrig-pane/commit/06e1e61292d9eafd45e51385b1a535b52b0bb3df))
+
+
+### Bug Fixes
+
+* **config:** read each team config with the person's home folder for its ~/ paths (T6105) ([467aa94](https://github.com/teamrig/teamrig-pane/commit/467aa94d5f9b7fa24812fb468e561af911a2c738))
+* **githooks:** commit-msg stamps each commit with the program, model and effort that made it (T6120) ([04cb4db](https://github.com/teamrig/teamrig-pane/commit/04cb4dbc4febef7f1f545421a2960bbff33c8e63))
+* **plan:** give core's wait context an empty away set, as the plan document names no away ids (T6105) ([e81434d](https://github.com/teamrig/teamrig-pane/commit/e81434d8fc9027be567dcac05a2ae88a0b1ba6ad))
+* **scripts:** the core sync reads no dynamic import into comments or string text (T6105) ([1453ea6](https://github.com/teamrig/teamrig-pane/commit/1453ea6e841bef258a2631fe3fe014cb8f379737))
+* **source:** name a snapshot the read skipped apart from the log's lines, as teamrig does (T6105) ([7dc65f8](https://github.com/teamrig/teamrig-pane/commit/7dc65f8b4b65a2959df98be96bf34b372820530e))
+
 ## [0.89.0](https://github.com/teamrig/teamrig-pane/compare/teamrig-pane-v0.88.0...teamrig-pane-v0.89.0) (2026-12-01)
 
 
