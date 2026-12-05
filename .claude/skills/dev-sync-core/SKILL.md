@@ -5,8 +5,8 @@ description: Move the pane's copy of teamrig's read modules to a new teamrig com
 
 # Sync hooks/core
 
-`plugins/teamrig-ui/hooks/core/` is a byte copy of teamrig's read entry and every module it reaches, at the commit
-`plugins/teamrig-ui/scripts/teamrig-pin.json` names. Read the plugin README's
+`plugins/teamrig-ui/hooks/core/` is a byte copy of teamrig's read entries (`READ_ENTRIES` in `scripts/vendor.ts`)
+and every module they reach, at the commit `plugins/teamrig-ui/scripts/teamrig-pin.json` names. Read the plugin README's
 [Reading the register](../../../plugins/teamrig-ui/README.md#reading-the-register) first.
 
 1. On a branch (`dev-ship-change`), with a teamrig git checkout that holds the commit, move the pin and write the copy:
@@ -17,7 +17,7 @@ description: Move the pane's copy of teamrig's read modules to a new teamrig com
 3. Capture teamrig again at the new pin:
    `node --disable-warning=ExperimentalWarning plugins/teamrig-ui/scripts/golden.ts --teamrig <repo>` rewrites
    `plugins/teamrig-ui/tests/golden-register.ts`, which `plugins/teamrig-ui/tests/golden.test.ts` holds the pane to.
-4. A new module the read entry reaches goes into the list in `plugins/teamrig-ui/scripts/vendor.ts`, so the import
+4. A new module the read entries reach, or a new entry the pane imports, goes into the lists in `plugins/teamrig-ui/scripts/vendor.ts`, so the import
    check accepts it.
 5. Commit the copy, the pin and the capture together, `build(core): sync hooks/core to teamrig <sha>, <why>`, with a
    `Large-commit: <reason>` line when the copy passes the size limits. The release pull request raises the version.
