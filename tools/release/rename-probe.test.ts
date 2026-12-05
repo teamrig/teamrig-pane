@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { enabledIn, installsOf, localCatalog, oldCatalog, stageFindings, SUCCESSOR_LINE, versionOf, withVersion, type Install } from './rename-probe.ts';
+import { isRecord } from '../lib/guards.ts';
+import { catalogNamed, enabledIn, installsOf, localCatalog, oldCatalog, stageFindings, SUCCESSOR_LINE, versionOf, withVersion, type Install } from './rename-probe.ts';
 
 const CATALOG = JSON.stringify({
   name: 'teamrig-ui',
@@ -41,6 +42,17 @@ describe('oldCatalog', () => {
       plugins: [{ name: 'teamrig-pane', source: './plugins/teamrig-pane' }],
     });
     assert.throws(() => oldCatalog('[]'), /not a JSON object/);
+  });
+});
+
+describe('catalogNamed', () => {
+  it('renames the marketplace and keeps its plugins', () => {
+    const renamed: unknown = JSON.parse(catalogNamed(CATALOG, 'other'));
+    const original: unknown = JSON.parse(CATALOG);
+    assert.ok(isRecord(renamed) && isRecord(original));
+    assert.equal(renamed['name'], 'other');
+    assert.deepEqual(renamed['plugins'], original['plugins']);
+    assert.throws(() => catalogNamed('[]', 'other'), /not a JSON object/);
   });
 });
 
