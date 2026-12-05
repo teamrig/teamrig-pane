@@ -2,7 +2,9 @@
  * The rename probe's rules (T2780): what an install made before the rename must still do once the marketplace lists
  * both names. Claude Code keeps an existing install's marketplace under the name it had when added, so the old install
  * is `teamrig-pane@teamrig-pane` for good, and a person who installs the new name there gets `teamrig-ui@teamrig-pane`.
- * rename-probe-cli.ts drives a real `claude` through those steps in a throwaway config folder and checks each stage
+ * The catalog itself stays named teamrig-pane, so a fresh add is keyed the same; one added while main's catalog was
+ * named teamrig-ui (12-05) stays keyed teamrig-ui and must keep updating.
+ * rename-probe-cli.ts drives a real `claude` through those steps in throwaway config folders and checks each stage
  * here: the old install updates onto the copy, the copy names its successor, and both end installed and enabled, the
  * state the copy's stand-down (plugins/teamrig-ui/hooks/successor.ts) reads.
  */
@@ -51,6 +53,15 @@ export function oldCatalog(text: string): string {
   }
   const plugins = [{ name: OLD_NAME, source: `./plugins/${OLD_NAME}` }];
   return `${JSON.stringify({ ...catalog, name: OLD_NAME, plugins }, null, 2)}\n`;
+}
+
+/** The catalog under the marketplace name `name`, the rest as it was. */
+export function catalogNamed(text: string, name: string): string {
+  const catalog: unknown = JSON.parse(text);
+  if (!isRecord(catalog)) {
+    throw new Error('the marketplace is not a JSON object');
+  }
+  return `${JSON.stringify({ ...catalog, name }, null, 2)}\n`;
 }
 
 /** A plugin.json with its version set to `version`. */

@@ -9,10 +9,10 @@ import { SUCCESSOR_LINE } from './rename-probe.ts';
 const CLI = fileURLToPath(new URL('./rename-probe-cli.ts', import.meta.url));
 const FAKE = fileURLToPath(new URL('../lib/fake-claude.ts', import.meta.url));
 
-/** A catalog shaped like the repo's: git sources on the release branch, both names listed. */
-function catalog(names: readonly string[]): string {
+/** A catalog shaped like the repo's: named `market`, git sources on the release branch, both names listed. */
+function catalog(names: readonly string[], market = 'teamrig-pane'): string {
   const plugins = names.map((name) => ({ name, source: { source: 'git-subdir', url: 'https://example.com/r.git', path: `plugins/${name}`, ref: 'release' } }));
-  return `${JSON.stringify({ name: 'teamrig-ui', owner: { name: 'Dana Example' }, plugins }, null, 2)}\n`;
+  return `${JSON.stringify({ name: market, owner: { name: 'Dana Example' }, plugins }, null, 2)}\n`;
 }
 
 describe('rename-probe cli', () => {
@@ -29,15 +29,27 @@ describe('rename-probe cli', () => {
   });
   afterEach(() => repo.remove());
 
-  it('passes all three stages and removes its scratch folder', () => {
+  it('passes every stage and removes its scratch folder', () => {
     const result = probe('--', process.execPath, FAKE);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(result.stdout, [
       'rename probe: an install made before the rename: ok',
       'rename probe: it updates onto the copy, which names its successor: ok',
       'rename probe: the new name installs beside it, both enabled: ok',
+      'rename probe: an install made while the catalog was named teamrig-ui: ok',
+      'rename probe: it keeps updating under that marketplace name: ok',
+      'rename probe: a fresh add installs the new name as teamrig-ui@teamrig-pane, as the docs give it: ok',
       '',
     ].join('\n'));
+  });
+
+  // Main's catalog from 12-05 09:49 IST until this fix: a fresh add was keyed teamrig-ui, so no `@teamrig-pane` line
+  // installed.
+  it('fails the fresh add when the catalog is named after the new plugin', () => {
+    repo.write('.claude-plugin/marketplace.json', catalog(['teamrig-ui', 'teamrig-pane'], 'teamrig-ui'));
+    const result = probe('--', process.execPath, FAKE);
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /as the docs give it: FAILED\n {2}claude plugin install teamrig-ui@teamrig-pane exited 1: Marketplace teamrig-pane not found\n$/);
   });
 
   it('fails at the update when the catalog drops the old name', () => {
