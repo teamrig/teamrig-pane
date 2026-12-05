@@ -725,10 +725,11 @@ ranks, spend, the task counts, whose cards wait on the owner): for these the pan
 register with teamrig's own modules, so every event type and status teamrig writes reads here too, and a line the pane cannot
 read is one teamrig cannot read either. The lines teamrig's reader skips (unreadable, from a newer
 teamrig, or an event naming no task) are counted on one `WARN` line worded as teamrig's own
-(`events.jsonl: 1 unreadable line(s), ...`), above the tasks. `scripts/sync-core.ts` copies teamrig's read entry (`src/read/index.ts`) and every module it
-reaches into `hooks/core/`, each at its path under teamrig's `src/` (which ones and how: `scripts/vendor.ts`),
-from the teamrig commit `scripts/teamrig-pin.json` names. It refuses a module that imports anything
-outside the copied set, and a listed module the read entry no longer reaches. Never edit `hooks/core/`
+(`events.jsonl: 1 unreadable line(s), ...`), above the tasks. `scripts/sync-core.ts` copies teamrig's read entries (`src/read/index.ts`, and
+`src/sessions/last-typed-format.ts` for the session the UI follows) and every module they reach into `hooks/core/`,
+each at its path under teamrig's `src/` (which ones and how: `scripts/vendor.ts`), from the teamrig commit
+`scripts/teamrig-pin.json` names. It refuses a module that imports anything outside the copied set, and a listed
+module the read entries no longer reach. Never edit `hooks/core/`
 by hand: change teamrig, then sync.
 
 A read that fails leaves the last good tasks drawn under a `WARN` line naming the problem, and the next
