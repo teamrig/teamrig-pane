@@ -95,6 +95,7 @@ export const DEFAULT_REGISTER: RegisterConfig = {
   maxText: 300,
   secretPatterns: [],
   requireDescription: true,
+  similarThreshold: 0.35,
   requireEvidenceOnDone: true,
   requireSkillOnDone: true,
   requireNoteOn: ['waiting', 'verifying', 'done', 'dropped'],
@@ -481,8 +482,11 @@ export const DEFAULT_HEADROOM: HeadroomConfig = { sessionMb: 1200, commitMaxPct:
  */
 export const DEFAULT_IDLE: IdleConfig = { mode: 'on', keepOpen: [], leaders: 'root', reopenUnreadLines: 10, reopenForDueToday: false };
 
-/** No restriction of teamrig's: every session starts on the host's own sandbox and approval, as before T6012. */
-export const DEFAULT_OPEN: OpenConfig = { terminal: 'auto', teamWindow: false, headroom: DEFAULT_HEADROOM, idle: DEFAULT_IDLE, restriction: { sessions: {} } };
+/**
+ * No restriction of teamrig's: every session starts on the host's own sandbox and approval, as before T6012. The overlay
+ * ships off for every AI CLI until each OS has its live proof (docs/design/overlay.md, T6118).
+ */
+export const DEFAULT_OPEN: OpenConfig = { terminal: 'auto', teamWindow: false, overlay: false, overlayKey: 'Ctrl+]', headroom: DEFAULT_HEADROOM, idle: DEFAULT_IDLE, restriction: { sessions: {} } };
 
 /** The status line shows the session's folder, its branch and the team's pace line, unless the team turns them off. */
 export const DEFAULT_STATUS_LINE: StatusLineConfig = { folder: true, branch: true, pace: true };
@@ -521,6 +525,7 @@ export const DEFAULT_FOCUS: FocusConfig = {
   expedite: { critical: true, ownerP1: true },
   wip: { mode: 'refuse', maxInProgress: 3 },
   allocation: { Roadmap: 60, Maintenance: 25, Improvements: 15 },
+  allocationPolicy: 'work-conserving',
   leaderWaitMinutes: 60,
   parkAfterDays: 14,
   plannedTargetPct: 70,
@@ -593,7 +598,7 @@ export const DEFAULT_RUSH: RushConfig = { pokeAfterMinutes: 5 };
  * How long a thread may wait for an answer of ours: a security report 4 h; a bug from outside, a contributor's pull
  * request and a comment on a thread we hold 24 h; a feature ask or a question 72 h.
  */
-export const DEFAULT_REPLIES: RepliesConfig = { targetHours: { security: 4, bug: 24, pull: 24, comment: 24, feature: 72 } };
+export const DEFAULT_REPLIES: RepliesConfig = { targetHours: { security: 4, bug: 24, pull: 24, comment: 24, feature: 72 }, activeTargetHours: 6, activeDays: 30, contributors: [] };
 
 /**
  * An area's pace is the tasks it finished over the last week, counted once it finished at least 3; the dated
