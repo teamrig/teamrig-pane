@@ -35,6 +35,7 @@ export const CORE_FILES: readonly string[] = [
   'config/migrate.ts',
   'config/parse.ts',
   'config/priorities.ts',
+  'config/project-name.ts',
   'config/reader.ts',
   'config/roster.ts',
   'config/text.ts',

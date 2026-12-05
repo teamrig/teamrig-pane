@@ -99,6 +99,12 @@ export interface RegisterConfig {
   readonly secretPatterns: readonly string[];
   /** Whether `add` needs `--description`, what the task is and why in plain words, and `update` refuses to clear one. */
   readonly requireDescription: boolean;
+  /**
+   * The score, from 0 to 1, at which an active task counts as like a new one: `add` names the tasks at or above it
+   * (the cosine of their TF-IDF word vectors, src/issues/similar.ts), so a duplicate is seen before it is worked on.
+   * Higher lists fewer, closer tasks; 1 lists only near-copies.
+   */
+  readonly similarThreshold: number;
   readonly requireEvidenceOnDone: boolean;
   readonly requireSkillOnDone: boolean;
   /** Statuses that cannot be set without a note. */
@@ -835,7 +841,9 @@ export interface GithubConfig {
   readonly probeSeconds: number;
   /**
    * Whether the automatic sync also sends the status push (`issue sync --push --yes`), so each issue a task holds
-   * shows the task's status without a session running it. It sends labels and assignees only: a close waits
+   * shows the task's status without a session running it. A due date or a start claims the issue for the session's
+   * login; a drop, or open again with no due date after a start, takes off only the assignees the push set (T4578). It sends
+   * labels and assignees only: a close waits
    * for a session's `issue sync --push --yes` (security verdict F1 on T2876).
    * Off by default: read the push's dry run first.
    */
@@ -1103,10 +1111,11 @@ export interface BudgetConfig {
    */
   readonly pinRateToLimit: boolean;
   /**
-   * This home's fixed part of the account's week, in %, when two homes share one Claude account: the account's main
-   * lead sets it each week, and this home's day, its spare and the week left are read against that part, never
-   * against what the other home leaves. Below 100 needs `pinRateToLimit`. Unset: the team above's (`AccountBudget`),
-   * else 100, the whole week.
+   * This home's part of what the account has left of the week, in %, when two homes share one Claude account: the
+   * account's main lead sets it. This home's day, its spare and the week left are its own use so far plus that part of
+   * what the account has left to `targetPct`, never what the other home leaves, so a part set mid-week (a machine
+   * move) paces from then on. Below 100 needs `pinRateToLimit`. Unset: the team above's (`AccountBudget`), else 100,
+   * the whole week.
    */
   readonly homePartPct: number;
   /**
@@ -1682,6 +1691,15 @@ export interface ReplyTargetHours {
 export interface RepliesConfig {
   /** Past 75% of its target a thread's owner is reminded once; past the target the lead is told it is late. */
   readonly targetHours: ReplyTargetHours;
+  /**
+   * An active contributor's target, in hours: a thread waiting on one is due by the shorter of this and its kind's
+   * target, and its 75% reminder wakes the owner. Set to a kind's target or more, it leaves that kind as it is.
+   */
+  readonly activeTargetHours: number;
+  /** How many days after an outside author's last pull request into the team's repositories they count as active. */
+  readonly activeDays: number;
+  /** Tracker logins that count as active contributors with no recent pull request, kept in lowercase. */
+  readonly contributors: readonly string[];
 }
 
 /**
@@ -1708,7 +1726,7 @@ export interface HeadroomConfig {
    * limit its page files can grow to.
    */
   readonly commitMaxPct: number;
-  /** How long, in minutes, a session stays quiet before `teamrig close` may end it. */
+  /** How long, in minutes, a session stays quiet before `teamrig close` may end it, unless its refresh is ready. */
   readonly closeIdleMinutes: number;
   /**
    * The MB free memory must keep with a new tab and the tabs still loading counted; unset, what queued steps keep free
@@ -1824,6 +1842,18 @@ export function isWipMode(value: unknown): value is WipMode {
 }
 
 /**
+ * When the WIP rule holds a class past its share of the week (`focus.allocationPolicy`, #2769): `work-conserving`
+ * only while its owner has work of a class under its share that can move, so a session never idles on a plan for the
+ * week; `fixed` until the week resets, whatever else its owner can do.
+ */
+export const ALLOCATION_POLICIES = ['work-conserving', 'fixed'] as const;
+export type AllocationPolicy = (typeof ALLOCATION_POLICIES)[number];
+
+export function isAllocationPolicy(value: unknown): value is AllocationPolicy {
+  return ALLOCATION_POLICIES.some((policy) => policy === value);
+}
+
+/**
  * The WSJF score's parts (T2076): score = cost of delay / size, where cost of delay = value + urgency + unblocks +
  * owner order, and size is in percent of the week.
  */
@@ -1903,6 +1933,8 @@ export interface FocusConfig {
   readonly wip: FocusWipConfig;
   /** The percent of the whole week each class is planned to take, by class; the shares sum to 100. */
   readonly allocation: Readonly<Record<string, number>>;
+  /** When a class past its share has its starts held: while its owner has other work that can move, or all week. */
+  readonly allocationPolicy: AllocationPolicy;
   /** How long a Roadmap task may wait on a leader's decision or approval before it is flagged. */
   readonly leaderWaitMinutes: number;
   /** The days without an event after which an Improvements task is parked out of list, plan, check and start. */
