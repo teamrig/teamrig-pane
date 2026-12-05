@@ -6,6 +6,13 @@ import { MARKETPLACE, readCatalog } from './marketplace.ts';
 import { PLUGIN } from '../../plugins/teamrig-ui/hooks/identity.ts';
 import { COPY_DIR, NEW_NAME, OLD_NAME, SOURCE_DIR } from '../release/old-name.ts';
 
+/** The names of the plugins a parsed catalog lists. */
+function readCatalogNames(catalog: unknown): string[] {
+  const list: unknown = isRecord(catalog) ? catalog['plugins'] : undefined;
+  const entries: readonly unknown[] = Array.isArray(list) ? list : [];
+  return entries.filter(isRecord).flatMap((entry) => (typeof entry['name'] === 'string' ? [entry['name']] : []));
+}
+
 describe('the marketplace catalog this repo ships', () => {
   const text = readFileSync(new URL(`../../${MARKETPLACE}`, import.meta.url), 'utf8');
 
@@ -37,6 +44,34 @@ describe('the marketplace catalog this repo ships', () => {
       path: COPY_DIR,
       ref: 'release',
     });
+  });
+
+  // Claude Code keys a marketplace by the catalog's name when it is added, and keeps that key for good. Renamed with
+  // the plugin (T2780), a fresh `marketplace add` was keyed teamrig-ui, and every published `@teamrig-pane` line,
+  // teamrig's README among them, failed. The catalog keeps the repo's name; it changes only with the repo.
+  it('is named after the repo, and every install line in the docs names that marketplace and a plugin it lists', () => {
+    const catalog: unknown = JSON.parse(text);
+    const name = isRecord(catalog) ? catalog['name'] : undefined;
+    const listed = readCatalogNames(catalog);
+    const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+    const [, repo] = /claude plugin marketplace add [\w-]+\/([\w-]+)/.exec(read('README.md')) ?? [];
+    assert.equal(name, repo);
+    const docs = ['README.md', 'llms.txt', 'plugins/teamrig-ui/README.md', 'plugins/teamrig-ui/skills/teamrig-ui-guide/SKILL.md'];
+    // The pane's lines only, under either name: the docs also quote teamrig's own (`teamrig@teamrig`).
+    const pane = new Set<string>([OLD_NAME, NEW_NAME]);
+    const installs = docs
+      .flatMap((path) => [...read(path).matchAll(/claude plugin (?:install|update|uninstall) ([\w-]+)@([\w-]+)/g)].map(([line = '', plugin = '', market = '']) => ({ path, line, plugin, market })))
+      .filter(({ plugin, market }) => pane.has(plugin) || pane.has(market));
+    assert.ok(installs.some(({ path }) => path === 'README.md'), 'README.md gives an install line');
+    for (const { path, line, plugin, market } of installs) {
+      assert.equal(market, name, `${path}: ${line}`);
+      assert.ok(listed.includes(plugin), `${path}: ${line} names a plugin the catalog does not list`);
+    }
+    for (const path of docs) {
+      for (const [line = '', market = ''] of read(path).matchAll(/claude plugin marketplace (?:update|remove) ([\w-]+)/g)) {
+        if (pane.has(market)) assert.equal(market, name, `${path}: ${line}`);
+      }
+    }
   });
 
   it('names the plugin as its hooks name themselves: the dock, the command and its lines', () => {

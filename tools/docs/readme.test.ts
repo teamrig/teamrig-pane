@@ -76,7 +76,7 @@ describe('README', () => {
 
   it('tells how to update: refresh the marketplace, update the plugin, then reload or restart', () => {
     const [, update = ''] = readme.match(/\n## Update\n([\s\S]*?)\n## /) ?? [];
-    assert.match(update, /```sh\nclaude plugin marketplace update teamrig-ui\nclaude plugin update teamrig-ui@teamrig-ui\n```/);
+    assert.match(update, /```sh\nclaude plugin marketplace update teamrig-pane\nclaude plugin update teamrig-ui@teamrig-pane\n```/);
     assert.match(update, /`\/reload-plugins`[^.]*, or restart it/);
     assert.match(update, /auto-update/);
   });

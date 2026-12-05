@@ -1,5 +1,5 @@
 {
-  "name": "teamrig-ui",
+  "name": "teamrig-pane",
   "description": "The teamrig task pane: a session's register tasks and git changes beside Claude Code's fullscreen UI.",
   "owner": {
     "name": "GeneralA6"
