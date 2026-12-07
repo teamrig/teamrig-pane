@@ -742,7 +742,9 @@ One read copies at most 4 MiB (`$.fs.read` rejects a bigger file and has no rang
 is append-only, about 310 bytes an event in a working register, so `events.jsonl` reaches that near
 13,500 events unless it is rotated. A file over it is named with its size (`events.jsonl is 4.12 MiB, over the 4 MiB a pane can
 read at once`) from its stamp, never read, and the last good tasks stay drawn; a pane started then has
-none to draw. Under it, the whole register is re-read and refolded only when a file moved, and the
+none to draw. An archive segment over it, needed only when the snapshot cannot be used, is named the same way
+but fails no poll: it is never rewritten, so it is not stat-ed again until the snapshot or the tail moves, and
+the task rows still come from teamrig's documents while the work marks and task counts wait. Under it, the whole register is re-read and refolded only when a file moved, and the
 snapshot every draw reads keeps only the tasks a view can show (active, or finished in the last 8 days,
 the days teamrig's own rotation keeps finished tasks in its working set), so drawing grows with the live
 tasks and the last days' finished ones, never with the register's history. Through the engine's test
