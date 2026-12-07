@@ -213,6 +213,8 @@ export class MemoryFiles implements Files {
   private readonly content = new Map<string, string>()
   private readonly stamps = new Map<string, FileStamp>()
   readonly reads: string[] = []
+  /** Every path stamped, in order. */
+  readonly stamped: string[] = []
   /** When set, the next read throws this message (a locked or half-written file). */
   failNextRead: string | null = null
   private clock = 1
@@ -229,6 +231,7 @@ export class MemoryFiles implements Files {
   }
 
   async stamp(path: string): Promise<FileStamp | null> {
+    this.stamped.push(path)
     return this.stamps.get(path) ?? null
   }
 

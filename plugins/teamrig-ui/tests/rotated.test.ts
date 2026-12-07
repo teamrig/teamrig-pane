@@ -6,7 +6,7 @@ import { toJsonlLine } from '../hooks/core/core/jsonl'
 import { layoutPaths, MissingSegmentError, readEvents, readWorkingSet, type LayoutFiles, type SnapshotHeader } from '../hooks/core/read/index'
 import { snapshotHeaderRecord } from '../hooks/core/register/layout'
 import { markerRecord } from '../hooks/core/register/marker'
-import { MAX_READ_BYTES, readSegment, TaskRegisterSource, type RegisterPaths } from '../hooks/source'
+import { MAX_READ_BYTES, readSegment, SegmentTooBigError, TaskRegisterSource, type RegisterPaths } from '../hooks/source'
 import { HOUR, MemoryFiles, NOW, S1, TEAM_SETTINGS, createLine, iso, statusLine } from './fixtures'
 
 const DAY = 24 * HOUR
@@ -153,13 +153,35 @@ describe('a rotated register', () => {
     expect(await poll(source)).toBe(null)
   })
 
-  test('a segment over the 4 MiB one read allows is named with its size and never read', async () => {
+  test('a segment over the 4 MiB one read allows is named with its size and never read, and the poll goes on (pane#289)', async () => {
     const files = rotated(null)
     files.write(SEGMENT, ' '.repeat(MAX_READ_BYTES + 2 ** 19))
-    expect(await failureOf(poll(new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null)))).toBe(
-      'events-000001.jsonl is 4.50 MiB, over the 4 MiB a pane can read at once: it needs rotating',
+    const snap = await poll(new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null))
+    expect(snap?.problem).toBe(
+      'events-000001.jsonl is 4.50 MiB, over the 4 MiB a pane can read at once, so the history was not read: work marks and task counts are not drawn',
     )
     expect(files.reads.includes(SEGMENT)).toBe(false)
+  })
+
+  test('an unusable snapshot whose history holds a segment over 4 MiB fails no poll: named once, not stat-ed again until a file moves (pane#289)', async () => {
+    const files = rotated(DAMAGED)
+    files.write(SEGMENT, ' '.repeat(MAX_READ_BYTES + 2 ** 19))
+    const source = new TaskRegisterSource(files, PATHS, TEAM_SETTINGS, null)
+    const snap = await poll(source)
+    expect(snap?.problem).toBe(
+      'snapshot.jsonl: not used (damaged or from an older teamrig), and events-000001.jsonl is 4.50 MiB, over the 4 MiB a pane can read at once, so the history was not read: work marks and task counts are not drawn',
+    )
+    expect(files.stamped.filter(path => path === SEGMENT).length).toBe(1)
+
+    expect(await poll(source)).toBe(null)
+    expect(files.stamped.filter(path => path === SEGMENT).length).toBe(1)
+    expect(files.reads.includes(SEGMENT)).toBe(false)
+
+    // A usable snapshot needs the segment no more: the register folds again and the problem goes.
+    files.write(LAYOUT.snapshot, toJsonlLine(snapshotHeaderRecord(header())) + lines(T2_CREATE))
+    const healed = await poll(source)
+    expect(healed?.tasks.map(task => task.id)).toEqual(['T2', 'T3'])
+    expect(healed?.problem).toBe(null)
   })
 
   test('a register never rotated is its tail alone, with no snapshot or segment read', async () => {
@@ -184,7 +206,12 @@ describe('readSegment', () => {
 
     files.write(SEGMENT, ' '.repeat(MAX_READ_BYTES + 2 ** 19))
     files.reads.length = 0
-    expect(await failureOf(readSegment(files, LAYOUT, 1))).toBe('events-000001.jsonl is 4.50 MiB, over the 4 MiB a pane can read at once: it needs rotating')
+    const tooBig = await readSegment(files, LAYOUT, 1).then(
+      () => null,
+      (error: unknown) => error,
+    )
+    // No rotation advice: a segment is already rotated, and never rewritten.
+    expect(tooBig instanceof SegmentTooBigError ? tooBig.message : null).toBe('events-000001.jsonl is 4.50 MiB, over the 4 MiB a pane can read at once')
     expect(files.reads).toEqual([])
   })
 })
