@@ -23,6 +23,7 @@ import {
   type EventLogRead,
   type LayoutPaths,
   type MarkLogRead,
+  type ReadPlan,
   type RegisterSnapshot,
   type Rename,
   type SnapshotRead,
@@ -107,8 +108,33 @@ function fileName(path: string): string {
 }
 
 /** A file the pane cannot read at once, named with its size; checked on the stamp, so the read is never tried. */
+function overLimit(path: string, size: number): string {
+  return `${fileName(path)} is ${(size / 2 ** 20).toFixed(2)} MiB, over the 4 MiB a pane can read at once`
+}
+
+/** A log the pane cannot read at once, which a rotation would split: the register's tail. */
 export function tooBig(path: string, size: number): string {
-  return `${fileName(path)} is ${(size / 2 ** 20).toFixed(2)} MiB, over the 4 MiB a pane can read at once: it needs rotating`
+  return `${overLimit(path, size)}: it needs rotating`
+}
+
+/**
+ * An archive segment over MAX_READ_BYTES. Unlike the tail, a rotation cannot shrink it: it is never rewritten, so its
+ * size stays until the snapshot is usable again and the pane no longer needs it.
+ */
+export class SegmentTooBigError extends Error {
+  readonly path: string
+
+  constructor(path: string, size: number) {
+    super(overLimit(path, size))
+    this.name = 'SegmentTooBigError'
+    this.path = path
+  }
+}
+
+/** Why a snapshot was not used, in teamrig's served words (T5787): its reason can quote the snapshot's own fields. */
+function snapshotNotUsed(snapshot: string, skipped: { readonly newerVersion: number }): string {
+  const fix = skipped.newerVersion > 0 ? 'from a newer teamrig; update teamrig' : 'damaged or from an older teamrig'
+  return `${fileName(snapshot)}: not used (${fix})`
 }
 
 /**
@@ -125,11 +151,8 @@ export function skippedText(paths: RegisterPaths, register: RegisterSnapshot, ma
     )
   }
   const skipped = register.skippedSnapshot
-  if (skipped !== null) {
-    // Named apart from the log's lines, in teamrig's served words (T5787): its reason can quote the snapshot's own fields.
-    const fix = skipped.newerVersion > 0 ? 'from a newer teamrig; update teamrig' : 'damaged or from an older teamrig'
-    parts.push(`${fileName(layoutPaths(paths.events).snapshot)}: not used (${fix}), so the whole history was read`)
-  }
+  // Named apart from the log's lines.
+  if (skipped !== null) parts.push(`${snapshotNotUsed(layoutPaths(paths.events).snapshot, skipped)}, so the whole history was read`)
   if (marks.unreadable + marks.newer > 0) {
     parts.push(`${fileName(paths.marks)}: ${marks.unreadable} unreadable line(s), ${marks.newer} line(s) from a newer teamrig`)
   }
@@ -217,14 +240,24 @@ class TeamNames {
 
 /**
  * Archive segment `n` of the register at `paths`, checked on its stamp: one that is gone (MissingSegmentError) or over
- * MAX_READ_BYTES throws before any read. A segment is never rewritten once rotated, so a caller reads each once.
+ * MAX_READ_BYTES (SegmentTooBigError) throws before any read. A segment is never rewritten once rotated, so a caller
+ * reads each once.
  */
 export async function readSegment(files: Files, paths: LayoutPaths, n: number): Promise<EventLogRead> {
   const path = paths.segment(n)
   const stamp = await files.stamp(path)
   if (stamp === null) throw new MissingSegmentError(path)
-  if (stamp.size > MAX_READ_BYTES) throw new Error(tooBig(path, stamp.size))
+  if (stamp.size > MAX_READ_BYTES) throw new SegmentTooBigError(path, stamp.size)
   return readEvents(await files.read(path))
+}
+
+/**
+ * Why the history could not be folded: a segment the read plan needs is over MAX_READ_BYTES. teamrig itself reads it,
+ * so its served documents (the task rows among them) still draw; what only this fold gives is missing.
+ */
+export function unfoldedText(paths: LayoutPaths, plan: ReadPlan, error: SegmentTooBigError): string {
+  const why = plan.skipped === undefined ? error.message : `${snapshotNotUsed(paths.snapshot, plan.skipped)}, and ${error.message}`
+  return `${why}, so the history was not read: work marks and task counts are not drawn`
 }
 
 /**
@@ -242,6 +275,11 @@ export class LayoutRegister {
   private value: RegisterSnapshot = readRegister('')
   /** True until a read put the register together: a failed one (a segment missing or locked) is retried on the next poll, though no file moved. */
   private stale = true
+  /**
+   * Why the last read plan could not be folded (unfoldedText); null when it was. A segment over MAX_READ_BYTES never
+   * shrinks, so it is not retried until the snapshot or the tail moves and the plan may need it no more (pane#289).
+   */
+  private unfolded: string | null = null
   private readonly files: Files
   private readonly paths: LayoutPaths
 
@@ -256,7 +294,15 @@ export class LayoutRegister {
     return this.value
   }
 
-  /** True when the register changed. A throw keeps the last good register, so the pane keeps drawing it under the problem. */
+  /** Why the register drawn is not the one the files hold now: a segment too big to fold; null when it is. */
+  get problem(): string | null {
+    return this.unfolded
+  }
+
+  /**
+   * True when the register or its problem changed. A throw keeps the last good register, so the pane keeps drawing it
+   * under the problem; so does a segment too big to fold, named by `problem` instead of thrown, so the poll goes on.
+   */
   async refresh(): Promise<boolean> {
     const snapshotMoved = await this.snapshot.refresh()
     const tailMoved = await this.tail.refresh()
@@ -264,9 +310,21 @@ export class LayoutRegister {
     this.stale = true
     const plan = workingSetPlan(this.snapshot.current, this.tail.current)
     const segments = new Map<number, EventLogRead>()
-    for (const n of plan.segments) segments.set(n, this.segments.get(n) ?? (await readSegment(this.files, this.paths, n)))
+    try {
+      for (const n of plan.segments) segments.set(n, this.segments.get(n) ?? (await readSegment(this.files, this.paths, n)))
+    } catch (error) {
+      if (!(error instanceof SegmentTooBigError)) throw error
+      const unfolded = unfoldedText(this.paths, plan, error)
+      const isNew = unfolded !== this.unfolded
+      this.unfolded = unfolded
+      // The last good fold is kept; its own note on the snapshot is the old plan's, and the problem names the new one.
+      this.value = { ...this.value, skippedSnapshot: null }
+      this.stale = false
+      return isNew
+    }
     this.segments = segments
     this.value = assemble(plan, [...segments.values()], this.tail.current)
+    this.unfolded = null
     this.stale = false
     return true
   }
@@ -380,7 +438,7 @@ export class TaskRegisterSource {
       work: this.work,
       unreadInbox: unread === null ? null : unread.lines.length,
       inbox: inboxItems(lines, unread === null ? null : unread.total - unread.lines.length, now),
-      problem: skippedText(this.paths, this.register.current, this.marks.current),
+      problem: joinedProblems([skippedText(this.paths, this.register.current, this.marks.current), this.register.problem]),
       ...this.drawn,
       taskCounts: this.taskCounts,
       plan: null,
