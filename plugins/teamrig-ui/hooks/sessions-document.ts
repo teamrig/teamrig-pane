@@ -1,4 +1,5 @@
-// The Teams view's teams and sessions from teamrig's `sessions` document (T4742): every team of the tree, each
+// The Teams view's teams and sessions from teamrig's `sessions` document (T4742): every team of the tree with its own
+// week (T6183; one the pane cannot read leaves the team without a week, not out of the tree), each
 // session on one now or retired from it, and the team folders teamrig could not serve, read field by field into plain
 // rows. A session comes as teamrig serves it, team by team in the tree's order and each team's sessions in its
 // config's order, its retired ones after them. A moment is read as milliseconds; a hire's review day stays the
@@ -18,6 +19,22 @@ export type SessionState = 'busy' | 'idle' | 'asking'
 /** A session by its team and id. */
 export type SessionPlace = { readonly team: string; readonly session: string }
 
+/**
+ * A team's own part of the account's week as its budget hooks last wrote it (teamrig serves it since interface 1.8), in
+ * percent of the account's week; a child team's part is its own row's.
+ */
+export type TeamWeekRow = {
+  readonly usedPct: number
+  readonly plannedPct: number
+  /** When the week it speaks of resets, as milliseconds. */
+  readonly resetsAt: number
+  /**
+   * Which account the week is of, as an opaque key (since 1.20): two weeks with one key are on one account. Null from
+   * an older teamrig, and from a week file that names no account.
+   */
+  readonly account: string | null
+}
+
 /** One team of the tree, and how many sessions it holds and has retired. */
 export type TeamRow = {
   readonly id: string
@@ -25,6 +42,8 @@ export type TeamRow = {
   readonly parent: string | null
   readonly active: number
   readonly retired: number
+  /** Its own week; null when teamrig serves none, or one the pane cannot read: the team still draws, with no week. */
+  readonly week: TeamWeekRow | null
 }
 
 /** The model and effort a session starts on, each null when left to the host's default. */
@@ -135,8 +154,21 @@ function listed<Row>(served: readonly unknown[], what: string, read: (entry: Fie
   return { rows, problems: left.length === 0 ? [] : [leftOutLine(what, left)] }
 }
 
+/** A served week; null when one of its fields cannot be read, since a week of stand-ins would draw a wrong bar. */
+function teamWeekOf(week: Fields): TeamWeekRow | null {
+  const row = { usedPct: week.number('usedPct'), plannedPct: week.number('plannedPct'), resetsAt: week.moment('resetsAt'), account: week.textOrNull('account') }
+  return week.bad.length === 0 ? row : null
+}
+
 function teamOf(entry: Fields): Named<TeamRow> {
-  const row = { id: entry.text('id'), parent: entry.textOrNull('parent'), active: entry.number('active'), retired: entry.number('retired') }
+  const row = {
+    id: entry.text('id'),
+    parent: entry.textOrNull('parent'),
+    active: entry.number('active'),
+    retired: entry.number('retired'),
+    // Read apart: a week the pane cannot read leaves the team without one, never out of the tree.
+    week: optionalOf(entry.partApart('week'), teamWeekOf),
+  }
   return { row, name: row.id, nameFields: ['id'] }
 }
 

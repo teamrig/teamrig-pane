@@ -131,7 +131,7 @@ describe('the fake teamrig read', () => {
     const { disk } = teamDisk()
     const read = readOf(await fakeRead(disk, () => NOW)(words('sessions', '--conversation', S1)), 'sessions', sessionsOf)
     expect(read.self).toEqual({ team: 'web', session: 'po' })
-    expect(read.teams).toEqual([{ id: 'web', parent: null, active: 4, retired: 0 }])
+    expect(read.teams).toEqual([{ id: 'web', parent: null, active: 4, retired: 0, week: null }])
     expect(read.failures).toEqual([])
     expect(read.sessions.map(row => [row.id, row.name, row.leader, row.ledBy, row.leads, row.roles])).toEqual([
       ['lead', 'web-lead', null, [], 2, ['lead']],
@@ -152,8 +152,8 @@ describe('the fake teamrig read', () => {
 
     const read = readOf(await fakeRead(disk, () => NOW)(words('sessions', '--conversation', S1)), 'sessions', sessionsOf)
     expect(read.teams).toEqual([
-      { id: 'web', parent: null, active: 4, retired: 1 },
-      { id: 'tools', parent: 'web', active: 1, retired: 0 },
+      { id: 'web', parent: null, active: 4, retired: 1, week: null },
+      { id: 'tools', parent: 'web', active: 1, retired: 0, week: null },
     ])
     expect(read.sessions.map(row => [row.team, row.id, row.active, row.unread, row.hire?.by ?? null, row.retire?.by ?? null])).toEqual([
       ['web', 'lead', true, null, null, null],

@@ -57,8 +57,8 @@ function readOf(over: Partial<SessionsRead> = {}): SessionsRead {
   return {
     self: null,
     teams: [
-      { id: 'web', parent: null, active: 5, retired: 1 },
-      { id: 'shop', parent: null, active: 2, retired: 0 },
+      { id: 'web', parent: null, active: 5, retired: 1, week: null },
+      { id: 'shop', parent: null, active: 2, retired: 0, week: null },
     ],
     sessions: SESSIONS,
     failures: [],

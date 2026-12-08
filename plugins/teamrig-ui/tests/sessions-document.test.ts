@@ -1,7 +1,7 @@
 // The Teams view's teams and sessions from teamrig's `sessions` document (hooks/sessions-document.ts): a served team,
 // session and failed folder each read into a plain row, moments as milliseconds; a retired session holds its names
 // and retirement; a role or state the pane does not know is passed over; an entry with a field the pane cannot read
-// is left out and told in one line each kind; a document with a `self` that is no place, or without one of its three
+// is left out and told in one line each kind, save a team's week, which goes alone (T6183); a document with a `self` that is no place, or without one of its three
 // lists, is unreadable (T4742).
 import { describe, expect, test } from 'claude-code/testing'
 import { parseDocument, type JsonRecord, type ReadDocument } from '../hooks/read-document'
@@ -117,8 +117,8 @@ describe('sessionsOf', () => {
       value: {
         self: { team: 'shop', session: 'api' },
         teams: [
-          { id: 'shop', parent: null, active: 2, retired: 1 },
-          { id: 'shop-web', parent: 'shop', active: 0, retired: 0 },
+          { id: 'shop', parent: null, active: 2, retired: 1, week: null },
+          { id: 'shop-web', parent: 'shop', active: 0, retired: 0, week: null },
         ],
         sessions: [
           {
@@ -252,6 +252,30 @@ describe('sessionsOf', () => {
     ])
   })
 
+  test("reads a team's own week, its reset as milliseconds and its account key; no account from a 1.8 to 1.19 teamrig", () => {
+    const week = { usedPct: 35.28, plannedPct: 51.91, accountUsedPct: 70, resetsAt: HIRED, start: null, at: RETIRED }
+    const document = documentOf({ teams: [team({ week: { ...week, account: '0123456789abcdef' } }), team({ id: 'shop-web', parent: 'shop', week })] })
+    expect(valueOf(document)?.teams.map(row => [row.id, row.week])).toEqual([
+      ['shop', { usedPct: 35.28, plannedPct: 51.91, resetsAt: HIRED_MS, account: '0123456789abcdef' }],
+      ['shop-web', { usedPct: 35.28, plannedPct: 51.91, resetsAt: HIRED_MS, account: null }],
+    ])
+    expect(problemsOf(document)).toEqual([])
+  })
+
+  test('keeps a team whose week it cannot read, with no week and no problem line: the bar goes, the team stays', () => {
+    const week = { usedPct: 1, plannedPct: 2, accountUsedPct: 3, resetsAt: HIRED, start: null, at: HIRED, account: null }
+    const document = documentOf({
+      teams: [team({ week: { ...week, usedPct: 'most' } }), team({ id: 'b', week: { ...week, resetsAt: 'Monday' } }), team({ id: 'c', week: 'full' }), team({ id: 'd', week: null })],
+    })
+    expect(valueOf(document)?.teams.map(row => [row.id, row.week])).toEqual([
+      ['shop', null],
+      ['b', null],
+      ['c', null],
+      ['d', null],
+    ])
+    expect(problemsOf(document)).toEqual([])
+  })
+
   test('leaves out a team and a failed folder it cannot read, each kind told in its own line', () => {
     const document = documentOf({
       teams: [team({ id: 'shop-web', active: 'two' }), team({ id: null }), 4, team()],
@@ -260,7 +284,7 @@ describe('sessionsOf', () => {
     })
     expect(valueOf(document)).toEqual({
       self: { team: 'shop', session: 'api' },
-      teams: [{ id: 'shop', parent: null, active: 2, retired: 1 }],
+      teams: [{ id: 'shop', parent: null, active: 2, retired: 1, week: null }],
       sessions: [],
       failures: [{ team: 'shop-old', reason: 'no folder' }],
     })

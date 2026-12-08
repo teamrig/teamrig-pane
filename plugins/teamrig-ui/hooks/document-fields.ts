@@ -166,6 +166,15 @@ export class Fields {
     return record === null ? null : this.inside(name, record)
   }
 
+  /**
+   * The record in an optional field, read apart: what cannot be read inside it is noted on it alone, never on this
+   * record, for a part the record stays whole without. Null when the field is missing, null or no record.
+   */
+  partApart(name: string): Fields | null {
+    const value = this.record[name]
+    return isRecord(value) ? new Fields(value, `${this.prefix}${name}.`) : null
+  }
+
   /** The records in a list field, in its order; an entry that is no record is noted and left out. */
   parts(name: string): Fields[] {
     return this.required(name, isList, []).flatMap((value, index) => {

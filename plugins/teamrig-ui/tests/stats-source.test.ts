@@ -22,9 +22,9 @@ const CONVERSATION = 'c-1'
 const TREE: SessionsRead = {
   self: null,
   teams: [
-    { id: 'acme', parent: null, active: 1, retired: 0 },
-    { id: 'shop', parent: 'acme', active: 3, retired: 0 },
-    { id: 'tools', parent: 'shop', active: 1, retired: 0 },
+    { id: 'acme', parent: null, active: 1, retired: 0, week: null },
+    { id: 'shop', parent: 'acme', active: 3, retired: 0, week: null },
+    { id: 'tools', parent: 'shop', active: 1, retired: 0, week: null },
   ],
   sessions: [],
   failures: [],
@@ -104,7 +104,7 @@ describe('teamsOf', () => {
   test('with no sessions held, or its team not listed, it is the own team alone; a loop ends at the team met again', () => {
     expect(teamsOf('shop', null)).toEqual(['shop'])
     expect(teamsOf('else', TREE)).toEqual(['else'])
-    const loop: SessionsRead = { ...TREE, teams: [{ id: 'a', parent: 'b', active: 0, retired: 0 }, { id: 'b', parent: 'a', active: 0, retired: 0 }] }
+    const loop: SessionsRead = { ...TREE, teams: [{ id: 'a', parent: 'b', active: 0, retired: 0, week: null }, { id: 'b', parent: 'a', active: 0, retired: 0, week: null }] }
     expect(teamsOf('a', loop)).toEqual(['b', 'a'])
   })
 })
