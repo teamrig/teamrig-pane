@@ -464,8 +464,9 @@ its week with its child teams' (`▾ acme · 4 active · 1 retired · week █�
 the part of the account's week planned for it, filled as far as it used it, green up to how far the week has gone and
 amber past that, as it runs ahead of its plan. Behind its plan, a dim `│` marks how far the week has gone
 (`████░│░░░░`). The percents are its used and planned parts of the account's week. A team planned no part of the week
-draws an empty bar until it uses some, then an amber one. The week comes from the week file teamrig's budget hooks
-write in each team's state folder (`usage/team.week.json`); a team with none for the running week draws no week. A
+draws an empty bar until it uses some, then an amber one. The week is the one teamrig serves for each team in its
+`sessions` document; a team it serves none for, or none for the running week, draws no week, as does every team under
+a teamrig too old to serve weeks. A
 team's week adds a child team's only on one account and one reset: a child team on another keeps its week on its own
 row. Under it come its lead, each leader over the sessions it leads (the config's
 `leads`), the retired sessions in a group of their own (`▸ retired (1)`), and each child team (whose config names it as
@@ -537,9 +538,8 @@ open.
 
 Its teams and sessions are the ones teamrig serves (the `sessions` document of `teamrig read`, the one the pane
 already holds: read again when a file of its own team moved and at least once a minute, so another team's change
-shows up to a minute late, and the tab says it is reading until the first one). From files it reads only each
-team's week file, in the state folder that team's config names, and only while it shows: on each 3 s poll a file is
-read again only when its size or time moved. It only reads (`[Meet]` and `[Wake]` aside).
+shows up to a minute late, and the tab says it is reading until the first one), each team's week with them. It reads
+no team file of its own, and only reads (`[Meet]` and `[Wake]` aside).
 No model calls,
 no tokens.
 

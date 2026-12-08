@@ -715,9 +715,8 @@ opens or closes its card, and Enter with one match opens it. Switching to Tasks 
 search. Cleared, the tree draws as before: a match under a closed row stays hidden there.
 
 Its teams and sessions are the ones teamrig serves (`teamrig read`'s `sessions` document, read again when a file of
-the pane's own team moved and at least once a minute, so another team's change shows up to a minute late). From files
-it reads only the week file teamrig's budget hooks write (`usage/team.week.json` in each team's state folder), again
-on a 3 second poll only when its size or time moved, and only while the view shows.
+the pane's own team moved and at least once a minute, so another team's change shows up to a minute late), each
+team's week with them; a teamrig too old to serve weeks draws none. It reads no team file of its own.
 
 ## The Meetings view
 
