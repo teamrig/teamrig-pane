@@ -2,8 +2,8 @@
 // (document-source.ts), into the tree (team.ts teamTree, at the pane's clock's now) and writes it only when it
 // changed, looking every POLL_MS (live.ts) and only while the tab shows, as the Log view's LiveLog does. Before a
 // document is held the tab says it is reading; no team file stands in for one. The pane's own team's register tasks,
-// its sessions' cards on the owner and their tasks counted (task-counts.ts) go with it, and each team's week from
-// its week file (team-weeks.ts, T1713); a peer team's register is not the pane's, so its sessions show none of them.
+// its sessions' cards on the owner and their tasks counted (task-counts.ts) go with it; each team's week is the one
+// the document serves (T1713, T6183). A peer team's register is not the pane's, so its sessions show none of them.
 // A team folder teamrig could not serve is left out and named with teamrig's reason (T1234); the others draw on.
 // TeamFolder, one team's config, logs and week file read from its folder, is what the Stats tab still folds
 // (stats-source.ts).
@@ -120,14 +120,12 @@ export class TeamFolder {
 export type TeamPorts = {
   /** teamrig's `sessions` document as the pane last read it; null before the first one. */
   sessions: () => SessionsRead | null
-  /** Each of the teams' own week, by team id, a team with none absent (team-weeks.ts). */
-  weeks: (teams: readonly string[]) => Promise<ReadonlyMap<string, TeamWeekSummary>>
   /** The pane's own team's register tasks, its sessions' cards on the owner and their tasks counted, as the pane last read them. */
   register: () => Promise<TeamRegister>
   /** True while the pane shows the Teams tab, open (not minimized). */
   isShown: () => Promise<boolean>
   publish: (view: TeamView) => Promise<void>
-  /** The time now, epoch ms: which week files are for the week still running, and how far it is. */
+  /** The time now, epoch ms: which served weeks are of the week still running, and how far it is. */
   now: () => Promise<number>
 }
 
@@ -190,15 +188,14 @@ export class LiveTeam {
 
   /**
    * The tree of the `sessions` document held now, each team teamrig could not serve left out and named with
-   * teamrig's reason; that it is not read yet, before a document; or why the register or the weeks could not be read.
+   * teamrig's reason; that it is not read yet, before a document; or why the register could not be read.
    */
   private async read(): Promise<TeamView> {
     try {
       const read = this.ports.sessions()
       if (read === null) return { kind: 'reading' }
       const registers = new Map([[this.team, await this.ports.register()]])
-      const weeks = await this.ports.weeks(read.teams.map(team => team.id))
-      const root = teamTree({ read, own: this.team, registers, weeks, now: await this.ports.now() })
+      const root = teamTree({ read, own: this.team, registers, now: await this.ports.now() })
       // teamrig serves no last read of a folder it cannot read, so a failed team is never drawn.
       return { kind: 'tree', root, failures: read.failures.map(failure => ({ ...failure, isLastRead: false })) }
     } catch (error) {

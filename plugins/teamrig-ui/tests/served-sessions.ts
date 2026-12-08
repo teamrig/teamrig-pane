@@ -22,16 +22,19 @@ import {
   type LaunchConfig,
   type Rename,
   type RetireRecord,
+  type TeamWeekSummary,
 } from '../hooks/core/read/index'
 import type { JsonRecord } from '../hooks/read-document'
 import type { SessionPlace } from '../hooks/sessions-document'
 
-/** One team's files as read: its config, its rename and hire logs, and its sessions' unread inbox lines. */
+/** One team's files as read: its config, its rename and hire logs, its week file and its sessions' unread inbox lines. */
 export type TeamSessions = {
   readonly team: string
   readonly config: KitConfig
   readonly renames: readonly Rename[]
   readonly hires: readonly HiringRecord[]
+  /** Its week file as teamrig's parser reads it; null or absent for none, or one teamrig cannot read. */
+  readonly week?: TeamWeekSummary | null
   /** Each session's unread lines, by id, for those that ever marked their inbox read; null for none. */
   readonly unread: ReadonlyMap<string, number> | null
 }
@@ -64,6 +67,23 @@ function servedHire(hire: HireRecord, words: boolean): JsonRecord {
 
 function servedRetire(retire: RetireRecord, words: boolean): JsonRecord {
   return { at: isoOf(retire.at), by: retire.by, reason: words ? retire.reason : null, heir: retire.heir ?? null }
+}
+
+/**
+ * A team's week as teamrig serves it (since 1.8, its account since 1.20). teamrig serves a hash of the account, never
+ * its name; this serves the name itself, which is as opaque to the pane: two weeks match only on one account.
+ */
+function servedWeek(week: TeamWeekSummary | null | undefined): JsonRecord | null {
+  if (week === null || week === undefined) return null
+  return {
+    usedPct: week.usedPct,
+    plannedPct: week.plannedPct,
+    accountUsedPct: week.accountUsedPct,
+    resetsAt: isoOf(week.resetsAt),
+    start: week.start === undefined ? null : isoOf(week.start),
+    at: isoOf(week.at),
+    account: week.account ?? null,
+  }
 }
 
 /** What no session of this document has: a tab's state and ask, a host and a conversation. */
@@ -138,6 +158,7 @@ export function servedSessions(reads: readonly TeamSessions[], own: string, self
       parent: read.config.team?.parent ?? null,
       active: read.config.sessions.length,
       retired: retired.length,
+      week: servedWeek(read.week),
     })),
     sessions: walked.flatMap(part => servedTeam(part, part.read.team === own || above.includes(part.read.team))),
     failures: [],

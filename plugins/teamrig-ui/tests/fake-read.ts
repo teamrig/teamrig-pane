@@ -5,13 +5,13 @@
 // with each description's cut mark in a 1.6 envelope, the other three of 1.0 in a 1.0 one, and the `plan`
 // (served-plan.ts) with its owner cards in a 1.5 one, judged at the fake's clock. Its
 // `sessions` document is the tree of the kit home's team folders that holds the team (served-sessions.ts), each
-// team's sessions from its config, rename log and hire log, the asking team's with their unread inbox lines. What it
-// does not do as teamrig does: a session's row carries no state, ask, host or conversation, and a peer team's no
-// unread count; the inbox is the day's lines and the unread ones, as the fold windows them; a team folder it cannot
+// team's sessions from its config, rename log and hire log, its week from its week file, the asking team's with their
+// unread inbox lines. What it does not do as teamrig does: a session's row carries no state, ask, host or
+// conversation, and a peer team's no unread count; a week's account is served as its name, not teamrig's hash; the inbox is the day's lines and the unread ones, as the fold windows them; a team folder it cannot
 // read fails the run instead of being named; a revision is the hash of the document's own text, the plan's too, so
 // a plan the clock alone turned has a new revision here, where teamrig's covers the files only.
 import { configReader } from '../hooks/config-read'
-import { indexMarks, inboxLines, readHiringLog, readMarks, readRenames, Roster, unreadOf, type KitConfig } from '../hooks/core/read/index'
+import { indexMarks, inboxLines, parseTeamWeek, readHiringLog, readMarks, readRenames, Roster, unreadOf, type KitConfig } from '../hooks/core/read/index'
 import { lineHash } from '../hooks/line-hash'
 import { findPlaces, kitHomeOf, TEAMRIG_ENV, teamIds, teamStateDir, type PlacesInput, type TeamFiles } from '../hooks/places'
 import type { DocumentName, JsonRecord } from '../hooks/read-document'
@@ -120,11 +120,13 @@ async function machineTeams(disk: FakeDisk, own: Team): Promise<TeamSessions[]> 
     const state = teamStateDir(home, read.config)
     const renames = await textOf(disk.files, `${state}/renames.jsonl`)
     const hires = await textOf(disk.files, `${state}/hires.jsonl`)
+    const week = await textOf(disk.files, `${state}/usage/team.week.json`)
     teams.push({
       team: id,
       config: read.config,
       renames: renames === null ? [] : readRenames(renames).renames,
       hires: hires === null ? [] : readHiringLog(hires).records,
+      week: week === null ? null : (parseTeamWeek(week) ?? null),
       unread: id === own.files.team ? await unreadCounts(disk, own) : null,
     })
   }

@@ -150,15 +150,13 @@ export function sessionsReadOf(reads: readonly TeamFixture[], own: string): Sess
   return read.value
 }
 
-/** What the tree of `own` is built from at `now`: the served sessions, each read's register when it holds one, and its week. */
+/** What the tree of `own` is built from at `now`: the served sessions with each team's week, and each read's register when it holds one. */
 export function treeInput(reads: readonly TeamFixture[], own: string, now = NOW): TreeInput {
   const registers = new Map<string, TeamRegister>()
-  const weeks = new Map<string, TeamWeekSummary>()
-  for (const { team, tasks, ownerCards, taskCounts, week } of reads) {
+  for (const { team, tasks, ownerCards, taskCounts } of reads) {
     if (tasks !== null && ownerCards !== null && taskCounts !== null) registers.set(team, { tasks, ownerCards, taskCounts })
-    if (week !== null) weeks.set(team, week)
   }
-  return { read: sessionsReadOf(reads, own), own, registers, weeks, now }
+  return { read: sessionsReadOf(reads, own), own, registers, now }
 }
 
 /** The tree that holds `own` at `now`, failing the test when there is none. */

@@ -121,7 +121,6 @@ import { LiveCopies } from './outside-copies'
 import { LiveLog, TurnLogReader, type LogFiles } from './turn-log'
 import { LivePrevious } from './previous-conversation'
 import { LiveTeam } from './team-source'
-import { TeamWeeks } from './team-weeks'
 import { SetupWatch } from './setup'
 import { SETUP_TEAMS_ASKS, SetupTeams } from './setup-teams'
 import { readDocuments } from './read-port'
@@ -664,14 +663,9 @@ export const register: Register = on => {
       list: path => unlessMissing(() => $.fs.list(path), () => $.fs.exists(path), null),
       read: path => $.fs.read(path),
     }
-    // The folders right under a folder: the kit home's teams, for the Teams tab's weeks and Stats. A missing folder lists none (source.ts unlessMissing).
-    const folders = async (path: string): Promise<string[]> => {
-      const entries = await unlessMissing(() => $.fs.list(path), () => $.fs.exists(path), null)
-      return entries === null ? [] : entries.filter(entry => entry.kind === 'dir').map(entry => entry.name)
-    }
     /**
-     * Reads the register `places` names, in place of any read before: its tasks, a task's refs and goals, the Log
-     * view's turn logs and the Teams tab's team folders. Places with a problem show it in place of the tasks.
+     * Reads the register `places` names, in place of any read before: its tasks, a task's refs and goals and the Log
+     * view's turn logs. Places with a problem show it in place of the tasks.
      */
     const bind = async (places: Exclude<Places, { kind: 'unset' }>): Promise<void> => {
       live?.stop()
@@ -792,13 +786,11 @@ export const register: Register = on => {
         await update($, logPage, () => AT_LOG_LIST)
         await update($, previousConversation, () => NO_PREVIOUS)
       }
-      const teamWeeks = teamFiles === null ? null : new TeamWeeks(files, teamFiles.teamsDir, folders, teamFiles.personHome)
       const teamLive =
-        teamFiles === null || teamWeeks === null
+        teamFiles === null
           ? null
           : new LiveTeam(teamFiles.team, {
               sessions: sessionsRead,
-              weeks: teams => teamWeeks.read(teams),
               register: async () => {
                 const { tasks, ownerCards, taskCounts } = await read($, snapshot)
                 return { tasks, ownerCards, taskCounts }

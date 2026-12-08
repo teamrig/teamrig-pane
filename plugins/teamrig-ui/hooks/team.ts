@@ -2,12 +2,20 @@
 // every session ever on its roster under it, active or retired. Who is on which team, under which leader, on what
 // launch, hire and retire is teamrig's `sessions` document (T4742), drawn as served and never worked out here from a
 // team's files, so the tab shows the team as teamrig's commands find it. The pane's own register adds each session's
-// tasks and cards, numbers and ids only. Each team's week (T1713) is its own week file's and its child teams', summed
-// while they share one reset. Pure: the source holds the document and reads the weeks, this turns them into nodes,
-// teamRows into the rows a drawing shows.
+// tasks and cards, numbers and ids only. Each team's week (T1713) is its own served week's and its child teams',
+// summed while they share one reset and account (T6183). Pure: the source holds the document, this turns it into
+// nodes, teamRows into the rows a drawing shows.
 import type { SessionOwnerCards, SessionTaskCounts, TaskCounts, TaskRow } from '../types'
 import type { HiringRecord, KitConfig, Rename, Roster, TeamWeekSummary } from './core/read/index'
-import type { SessionHire, SessionLaunch, SessionRetire, SessionRow, SessionsRead, TeamRow as ServedTeam } from './sessions-document'
+import type {
+  SessionHire,
+  SessionLaunch,
+  SessionRetire,
+  SessionRow,
+  SessionsRead,
+  TeamRow as ServedTeam,
+  TeamWeekRow,
+} from './sessions-document'
 
 /** One team's files as read: its id (its folder name), its config, its rename log, its hire log and its week file. */
 export type TeamRead = {
@@ -48,7 +56,7 @@ export type TeamFacts = {
   readonly active: number
   /** The sessions retired and no longer on the team. */
   readonly retired: number
-  /** Its week with its child teams', in percent of the account's week; null when none of them has a week file for this week. */
+  /** Its week with its child teams', in percent of the account's week; null when none of them is served a week for this week. */
   readonly week: TeamWeek | null
 }
 
@@ -64,22 +72,22 @@ function hundredths(pct: number): number {
 }
 
 /**
- * Whether `file` counts in `first`'s week: it is on the same reset and the two name no two accounts. The account alone
+ * Whether `week` counts in `first`'s week: it is on the same reset and the two name no two accounts. The account alone
  * will not do: a reset can move inside a week, so on one account another reset is an idle team's stale week, and adding
- * it mixes two weeks. A format 1 file names no account, so the reset is all it has.
+ * it mixes two weeks. A week served with no account key (an older teamrig, a format 1 file) has only its reset.
  */
-function inWeekOf(first: TeamWeekSummary, file: TeamWeekSummary): boolean {
-  if (file.resetsAt !== first.resetsAt) return false
-  return first.account === undefined || file.account === undefined || file.account === first.account
+function inWeekOf(first: TeamWeekRow, week: TeamWeekRow): boolean {
+  if (week.resetsAt !== first.resetsAt) return false
+  return first.account === null || week.account === null || week.account === first.account
 }
 
 /**
- * The week of a team and its child teams from their week files, the team's first: those for the week still running at
- * `now` that count in the first one's week (`inWeekOf`), summed. Any other file is left out, one from a week gone by
- * too. Null when no file is left. How far the week is goes in whole percent, so the tree changes about every 1.7 hours,
- * not at every read. The Stats tab's week tile (stats-source.ts) sums its scope's teams with it too.
+ * The week of a team and its child teams from their served weeks, the team's first: those for the week still running
+ * at `now` that count in the first one's week (`inWeekOf`), summed. Any other is left out, one from a week gone by too.
+ * Null when none is left. How far the week is goes in whole percent, so the tree changes about every 1.7 hours, not at
+ * every read.
  */
-export function weekOf(weeks: readonly TeamWeekSummary[], now: number): TeamWeek | null {
+export function weekOf(weeks: readonly TeamWeekRow[], now: number): TeamWeek | null {
   const running = weeks.filter(week => week.resetsAt > now)
   const first = running[0]
   if (first === undefined) return null
@@ -189,8 +197,6 @@ export type TreeInput = {
   readonly own: string
   /** The register of each team the pane reads one of, by team id. */
   readonly registers: ReadonlyMap<string, TeamRegister>
-  /** Each team's own week file, by team id; a team with none, or one teamrig cannot read, absent. */
-  readonly weeks: ReadonlyMap<string, TeamWeekSummary>
   readonly now: number
 }
 
@@ -256,18 +262,17 @@ function rootOf(teams: ReadonlyMap<string, ServedTeam>, own: string): string {
  * once, so a loop ends. Each team's week is its own and its child teams' at `now` (weekOf). Null when `own` is not
  * served.
  */
-export function teamTree({ read, own, registers, weeks, now }: TreeInput): TeamTreeNode | null {
+export function teamTree({ read, own, registers, now }: TreeInput): TeamTreeNode | null {
   const teams = new Map(read.teams.map(team => [team.id, team]))
   if (!teams.has(own)) return null
   const walked = new Set<string>()
-  /** The team's node, and the week files of it and every team under it, its own first, then depth first. */
-  const teamNode = (id: string): { node: TeamTreeNode; weeks: TeamWeekSummary[] } | null => {
+  /** The team's node, and the served weeks of it and every team under it, its own first, then depth first. */
+  const teamNode = (id: string): { node: TeamTreeNode; weeks: TeamWeekRow[] } | null => {
     const row = teams.get(id)
     if (row === undefined || walked.has(id)) return null
     walked.add(id)
     const below = read.teams.filter(team => team.parent === id).flatMap(child => teamNode(child.id) ?? [])
-    const week = weeks.get(id)
-    const all = [...(week === undefined ? [] : [week]), ...below.flatMap(child => child.weeks)]
+    const all = [...(row.week === null ? [] : [row.week]), ...below.flatMap(child => child.weeks)]
     const facts: TeamFacts = { team: id, parent: row.parent, active: row.active, retired: row.retired, week: weekOf(all, now) }
     const sessions = sessionNodes(id, read.sessions.filter(session => session.team === id), registers.get(id) ?? null)
     return { node: { kind: 'team', key: `team:${id}`, team: facts, children: [...sessions, ...below.map(child => child.node)] }, weeks: all }

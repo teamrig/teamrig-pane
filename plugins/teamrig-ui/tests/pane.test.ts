@@ -2367,11 +2367,11 @@ test("the Teams tab reads nothing while another view shows and starts no read of
   expect(teamReads()).toEqual([])
   expect(readRuns).toEqual([])
 
-  // Shown again, the tab reads the changed config once more, for where that team's week file is (team-weeks.ts), and
-  // draws the tree from the sessions document the pane holds: it runs teamrig for none of its own.
+  // Shown again, the tab reads no team file, each team's week included (T6183), and draws the tree from the sessions
+  // document the pane holds: it runs teamrig for none of its own.
   disk.reads.length = 0
   await pane.press({ key: 'team' })
-  expect(teamReads()).toEqual([`${TEAMS}/tools/config.json`])
+  expect(teamReads()).toEqual([])
   expect(readRuns).toEqual([])
   expect(await drawsLine(pane, /● tools-dev \[Wake\] \[Stats\]$/)).toBe(false)
 

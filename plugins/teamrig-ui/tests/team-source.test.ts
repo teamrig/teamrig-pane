@@ -2,10 +2,10 @@
 // its rename and hire logs and its week file, each re-read only when its stamp moves. LiveTeam: the tree of teamrig's
 // `sessions` document as the pane holds it, at the clock's now, written only when it changed and read only while the
 // tab shows; reading, before a document; the own team's tasks and cards on the owner with it, a peer's none; each
-// team's week from the weeks port; a team teamrig could not serve left out and named with teamrig's reason.
+// team's week as the document serves it; a team teamrig could not serve left out and named with teamrig's reason.
 import { describe, expect, test } from 'claude-code/testing'
 import type { SessionOwnerCards, Snapshot, TeamView } from '../types'
-import { TEAM_WEEK_FORMAT, type TeamWeekSummary } from '../hooks/core/read/index'
+import { TEAM_WEEK_FORMAT } from '../hooks/core/read/index'
 import { POLL_MS } from '../hooks/live'
 import type { SessionsRead } from '../hooks/sessions-document'
 import { teamTree, type TeamRead, type TeamRegister, type TeamWeek } from '../hooks/team'
@@ -196,12 +196,11 @@ function treeView(reads: readonly TeamRead[], now = NOW): TeamView {
 
 /**
  * A LiveTeam of team acme over ports the test sets: the `sessions` document held (teamrig's over acme and tools, or
- * none yet), each team's week, the register's answer, whether the tab shows and the clock's now; with each write it
- * made, the teams whose weeks it asked for, and how often it read the register.
+ * none yet), the register's answer, whether the tab shows and the clock's now; with each write it made and how often it
+ * read the register.
  */
 function fakeTeam(first: SessionsRead | null = sessionsReadOf([ACME_READ, TOOLS_READ], 'acme')) {
   const held: { read: SessionsRead | null } = { read: first }
-  const weeks: { byTeam: ReadonlyMap<string, TeamWeekSummary>; failure: string | null; asked: (readonly string[])[] } = { byTeam: new Map(), failure: null, asked: [] }
   const register: { answer: TeamRegister; failure: string | null; reads: number } = { answer: { tasks: TASKS, ownerCards: OWNER_CARDS, taskCounts: TASK_COUNTS }, failure: null, reads: 0 }
   const shown = { tab: true }
   const clock = { now: NOW }
@@ -209,11 +208,6 @@ function fakeTeam(first: SessionsRead | null = sessionsReadOf([ACME_READ, TOOLS_
   let failWrites = false
   const live = new LiveTeam('acme', {
     sessions: () => held.read,
-    weeks: async teams => {
-      weeks.asked.push(teams)
-      if (weeks.failure !== null) throw new Error(weeks.failure)
-      return weeks.byTeam
-    },
     register: async () => {
       register.reads += 1
       if (register.failure !== null) throw new Error(register.failure)
@@ -229,15 +223,15 @@ function fakeTeam(first: SessionsRead | null = sessionsReadOf([ACME_READ, TOOLS_
   const setFailWrites = (fails: boolean) => {
     failWrites = fails
   }
-  return { live, held, weeks, register, shown, clock, views, failWrites: setFailWrites }
+  return { live, held, register, shown, clock, views, failWrites: setFailWrites }
 }
 
 describe('LiveTeam', () => {
-  test('before a sessions document is held it says the tab is reading, and reads no register or week; then it writes the tree of the document', async () => {
-    const { live, held, weeks, register, views } = fakeTeam(null)
+  test('before a sessions document is held it says the tab is reading, and reads no register; then it writes the tree of the document', async () => {
+    const { live, held, register, views } = fakeTeam(null)
     await live.refresh()
     expect(views).toEqual([{ kind: 'reading' }])
-    expect([register.reads, weeks.asked]).toEqual([0, []])
+    expect(register.reads).toBe(0)
 
     held.read = sessionsReadOf([ACME_READ, TOOLS_READ], 'acme')
     await live.refresh()
@@ -284,28 +278,22 @@ describe('LiveTeam', () => {
     expect(views.length).toBe(2)
   })
 
-  test('a register or a weeks read that fails shows why; the next read that works shows the tree again', async () => {
-    const { live, register, weeks, views } = fakeTeam()
+  test('a register read that fails shows why; the next read that works shows the tree again', async () => {
+    const { live, register, views } = fakeTeam()
     register.failure = BUSY
     await live.refresh()
     expect(views).toEqual([{ kind: 'failed', reason: BUSY }])
 
     register.failure = null
-    weeks.failure = 'EACCES: permission denied, scandir K/teams'
-    await live.refresh()
-    expect(views.at(-1)).toEqual({ kind: 'failed', reason: 'EACCES: permission denied, scandir K/teams' })
-
-    weeks.failure = null
     await live.refresh()
     expect(views.at(-1)).toEqual(treeView([ACME_READ, TOOLS_READ]))
   })
 
-  test("asks the weeks of every team the document serves, and gives the tree each team's week at the clock's now; once the clock reaches the week's reset, the next refresh writes the tree without it", async () => {
-    const { live, weeks, clock, views } = fakeTeam()
-    weeks.byTeam = new Map([['acme', ACME_WEEK]])
+  test("gives the tree each team's week as the document serves it, at the clock's now; once the clock reaches the week's reset, the next refresh writes the tree without it", async () => {
+    const withWeek: TeamRead = { ...ACME_READ, week: ACME_WEEK }
+    const { live, clock, views } = fakeTeam(sessionsReadOf([withWeek, TOOLS_READ], 'acme'))
     await live.refresh()
-    expect(weeks.asked).toEqual([['acme', 'tools']])
-    expect(views).toEqual([treeView([{ ...ACME_READ, week: ACME_WEEK }, TOOLS_READ])])
+    expect(views).toEqual([treeView([withWeek, TOOLS_READ])])
     expect(rootWeek(views[0])).toEqual({ usedPct: 35.28, plannedPct: 51.91, elapsedPct: 57 })
 
     clock.now = WEEK_RESET
@@ -315,10 +303,10 @@ describe('LiveTeam', () => {
   })
 
   test('a poll while the tab is hidden reads nothing; once it shows, it reads', async () => {
-    const { live, shown, register, weeks, views } = fakeTeam()
+    const { live, shown, register, views } = fakeTeam()
     shown.tab = false
     await live.poll()
-    expect([register.reads, weeks.asked]).toEqual([0, []])
+    expect(register.reads).toBe(0)
     expect(views).toEqual([])
 
     shown.tab = true
