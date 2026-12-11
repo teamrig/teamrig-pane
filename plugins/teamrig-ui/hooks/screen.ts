@@ -233,7 +233,7 @@ export async function screenOf(store: PaneStore, look: ScreenLook): Promise<Scre
                         clock: clockOf(snap),
                       })
                     : current === 'overview'
-                      ? overviewBlocks(await store.read('overview'), await store.read('overviewWindow'), snap, clockOf(snap))
+                      ? overviewBlocks(await store.read('overview'), { window: await store.read('overviewWindow'), toggled: await store.read('overviewToggled') }, snap, clockOf(snap))
                     : current === 'replies'
                       ? repliesBlocks(await store.read('replies'), clockOf(snap))
                       : current === 'inbox'

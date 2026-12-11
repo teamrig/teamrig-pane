@@ -73,6 +73,9 @@ describe('press-keys', () => {
     expect(pieceKey({ kind: 'replies', span: { text: 'team' }, replies: { kind: 'scope', scope: 'team' } }, 'replies:count', 'card:1', 4)).toBe(
       'replies:scope:team:replies:count:card:1:4',
     )
+    expect(pieceKey({ kind: 'overview', span: { text: '7 d' }, overview: { kind: 'window', window: 'week' } }, 'overview:window', 'card:0', 3)).toBe(
+      'overview:window:week:overview:window:card:0:3',
+    )
     expect(diffKey('C1-open', 'f1')).toBe('diff:C1-open:f1')
     expect(pieceKey({ kind: 'act', span: { text: '[Next]' }, acts: { task: 'T5', press: 'next' } }, 'T5-open', 'card:3', 2)).toBe(actKey('next', 'T5'))
   })

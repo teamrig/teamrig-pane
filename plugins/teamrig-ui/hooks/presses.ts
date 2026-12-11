@@ -1,5 +1,5 @@
 // What a press in the pane's body does to its state: a task's card opened or closed, a task's page, a reference
-// file's page, an inbox, a pick on the Stats or Replies tab, a heading folded, the bar's filter, the band above the prompt,
+// file's page, an inbox, a pick on the Stats, Replies or Overview tab, a heading folded, the bar's filter, the band above the prompt,
 // Enter in a view's Find field, back from a conversation's page. Each
 // reads and writes through the store port (pane-store.ts) and takes the steps of steps.ts, with the readers it needs
 // handed in, so the Claude Code dock and a front end with no engine answer a press the same way; the tests run them on
@@ -17,7 +17,7 @@ import { treeOf, type PlanSource } from './plan-tree'
 import { fromList, leavingList, pushed, reset } from './nav'
 import { NO_STATS_LIST } from './pane-state'
 import type { PaneStore } from './pane-store'
-import { NOTHING_EXPANDED, type InboxPress, type RepliesPress, type StatsPress } from './rows'
+import { NOTHING_EXPANDED, type InboxPress, type OverviewPress, type RepliesPress, type StatsPress } from './rows'
 import { SEARCH_VIEW } from './search-rows'
 import { resultKey } from './search-view'
 import { go, openConversation, scrollTo, switchView, type MoveFocus, type ViewLives } from './steps'
@@ -147,6 +147,14 @@ export async function pickReplies(store: PaneStore, press: RepliesPress, lives: 
   await lives.replying?.refresh()
 }
 
+/**
+ * A press on the Overview tab's window line picks that window. The read holds the calls of every window
+ * (overview-window.ts cuts them), so the pick reads nothing.
+ */
+export async function pickOverview(store: PaneStore, press: OverviewPress): Promise<void> {
+  await store.update('overviewWindow', () => press.window)
+}
+
 /** Back from a Health count's tasks shows the tab's numbers again, from their top, folded anew. */
 export async function closeStatsList(store: PaneStore, lives: ViewLives): Promise<void> {
   await store.update('statsList', () => NO_STATS_LIST)
@@ -163,7 +171,7 @@ export async function closeStatsFrom(store: PaneStore, lives: ViewLives): Promis
 
 /**
  * A press on a heading that opens or closes what is under it, by what the pane shows: a meeting's card in the
- * Meetings view, a Stats tab section, a Done page's day or group (`place` the Tasks view's place), a Tasks view
+ * Meetings view, a Stats tab section, the Overview tab's folded approvals, a Done page's day or group (`place` the Tasks view's place), a Tasks view
  * heading's tasks, else a Teams tab key.
  */
 export async function fold(store: PaneStore, key: string, shown: PaneView, place: Place): Promise<void> {
@@ -173,6 +181,9 @@ export async function fold(store: PaneStore, key: string, shown: PaneView, place
       return
     case 'stats':
       await store.update('statsToggled', toggled => toggledWith(toggled, key))
+      return
+    case 'overview':
+      await store.update('overviewToggled', toggled => toggledWith(toggled, key))
       return
     case 'tasks':
       if (place.kind === 'done') await store.update('doneToggled', toggled => toggledWith(toggled, key))

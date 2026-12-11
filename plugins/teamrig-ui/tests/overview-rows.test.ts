@@ -1,11 +1,11 @@
 // The Overview tab as rows (hooks/overview-rows.ts, T5682): the window line with each window, the picked one in
-// brackets; the cards waiting on the owner; the owner's decisions; then the leaders' calls, those on what the owner set
-// first, then by category, approvals folded to a count; each call over what it changed, why (missing in the warning
-// colour) and the task now; and the notes for a view it cannot show.
+// brackets, the others presses; the cards waiting on the owner; the owner's decisions; then the leaders' calls, those
+// on what the owner set first, then by category, approvals folded to one row a press opens; each call over what it
+// changed, why (missing in the warning colour) and the task now; and the notes for a view it cannot show.
 import { describe, expect, test } from 'claude-code/testing'
-import type { CallRow, DecisionsRead, OverviewView, Snapshot } from '../types'
+import type { CallRow, DecisionsRead, OverviewView, OverviewWindow, Snapshot } from '../types'
 import { TimeZone } from '../hooks/core/read/index'
-import { callBlock, changeWords, leadOrder, overviewBlocks, windowWords } from '../hooks/overview-rows'
+import { APPROVALS_KEY, callBlock, changeWords, leadOrder, overviewBlocks, windowWords, type OverviewPicks } from '../hooks/overview-rows'
 import type { Block, Row } from '../hooks/rows'
 import type { Clock } from '../hooks/zone'
 import { HOUR, NOW } from './fixtures'
@@ -17,6 +17,8 @@ const words = (blocks: Block[]): [string, string[]][] => blocks.map(block => [bl
 /** Tue 10-13 14:00 UTC, the team's clock in UTC. */
 const CLOCK: Clock = { now: NOW, zone: TimeZone.UTC }
 const NO_CARDS: Pick<Snapshot, 'ownerCards'> = { ownerCards: {} }
+/** The window picked, no fold opened. */
+const pick = (window: OverviewWindow): OverviewPicks => ({ window, toggled: [] })
 
 function call(task: string, extra: Partial<CallRow> = {}): CallRow {
   return {
@@ -45,7 +47,7 @@ function read(calls: readonly CallRow[], extra: Partial<Extract<OverviewView, { 
 describe('overviewBlocks', () => {
   test('draws the window line, the cards waiting, the owner decisions and the leaders calls, each call over what, why and now', () => {
     const own = call('T1', { by: 'owner', kind: 'owner', category: 'decision', changes: [], why: 'go ahead', outcome: 'in-progress' })
-    expect(words(overviewBlocks(read([own, call('T2')]), 'meeting', NO_CARDS, CLOCK))).toEqual([
+    expect(words(overviewBlocks(read([own, call('T2')]), pick('meeting'), NO_CARDS, CLOCK))).toEqual([
       ['overview:window', ['since the last meeting, 10:00 UTC  [since meeting]  24 h  7 d']],
       ['overview:waiting', ['Waiting on you · 0']],
       ['overview:own', ['Your decisions · 1']],
@@ -58,30 +60,31 @@ describe('overviewBlocks', () => {
   test('lists only the calls in the window picked', () => {
     const calls = [call('T1', { at: NOW - 3 * DAY }), call('T2', { at: NOW - 10 * HOUR }), call('T3', { at: NOW - 2 * HOUR })]
     const tasksIn = (window: 'meeting' | 'day' | 'week'): string[] =>
-      overviewBlocks(read(calls), window, NO_CARDS, CLOCK).flatMap(block => (block.key.startsWith('overview:call:') ? [block.key.split(':')[2] ?? ''] : []))
+      overviewBlocks(read(calls), pick(window), NO_CARDS, CLOCK).flatMap(block => (block.key.startsWith('overview:call:') ? [block.key.split(':')[2] ?? ''] : []))
     expect(tasksIn('meeting')).toEqual(['T3'])
     expect(tasksIn('day')).toEqual(['T2', 'T3'])
     expect(tasksIn('week')).toEqual(['T1', 'T2', 'T3'])
   })
 
-  test('brackets the window picked in the accent colour, and draws the others plain', () => {
-    const [line] = overviewBlocks(read([]), 'day', NO_CARDS, CLOCK)
+  test('brackets the window picked in the accent colour, and draws each other as a press that picks it', () => {
+    const [line] = overviewBlocks(read([]), pick('day'), NO_CARDS, CLOCK)
     const spans = line?.rows[0]?.spans ?? []
     expect(spans.find(span => span.text === '[24 h]')).toEqual({ text: '[24 h]', color: 'accent', bold: true })
-    expect(spans.find(span => span.text === 'since meeting')).toEqual({ text: 'since meeting' })
+    expect(spans.find(span => span.text === 'since meeting')).toEqual({ text: 'since meeting', overview: { kind: 'window', window: 'meeting' } })
+    expect(spans.find(span => span.text === '7 d')).toEqual({ text: '7 d', overview: { kind: 'window', window: 'week' } })
   })
 
   test('lists the cards waiting on the owner with their session, each id a press to its task', () => {
     const snap: Pick<Snapshot, 'ownerCards'> = {
       ownerCards: { api: { due: [{ id: 'T7', title: 'Pick a plan' }], later: [{ id: 'T8', title: 'Later one', until: 'Mon 10-19' }] }, ui: { due: [{ id: 'T9', title: 'Name it' }], later: [] } },
     }
-    const waiting = overviewBlocks(read([]), 'meeting', snap, CLOCK)[1]
+    const waiting = overviewBlocks(read([]), pick('meeting'), snap, CLOCK)[1]
     expect(waiting?.rows.map(textOf)).toEqual(['Waiting on you · 2', '  ? T7  Pick a plan · api', '  ? T9  Name it · ui'])
     expect(waiting?.rows[1]?.spans.find(span => span.text === 'T7')?.task).toBe('T7')
   })
 
   test('draws a WARN line for each problem and for decisions shown as last read, under the window line', () => {
-    const blocks = overviewBlocks(read([], { problems: ['a call could not be read'], isLastRead: true }), 'meeting', NO_CARDS, CLOCK)
+    const blocks = overviewBlocks(read([], { problems: ['a call could not be read'], isLastRead: true }), pick('meeting'), NO_CARDS, CLOCK)
     expect(words(blocks).slice(1, 3)).toEqual([
       ['overview:problem:0', ['WARN a call could not be read']],
       ['overview:last-read', ['WARN the decisions show as last read.']],
@@ -89,20 +92,36 @@ describe('overviewBlocks', () => {
   })
 
   test('says why it shows no calls while reading, with no team, or when the read failed', () => {
-    expect(words(overviewBlocks({ kind: 'reading' }, 'meeting', NO_CARDS, CLOCK))).toEqual([['overview:note', ['Reading the decisions…']]])
-    expect(words(overviewBlocks({ kind: 'no-team' }, 'meeting', NO_CARDS, CLOCK))).toEqual([
+    expect(words(overviewBlocks({ kind: 'reading' }, pick('meeting'), NO_CARDS, CLOCK))).toEqual([['overview:note', ['Reading the decisions…']]])
+    expect(words(overviewBlocks({ kind: 'no-team' }, pick('meeting'), NO_CARDS, CLOCK))).toEqual([
       ['overview:note', ["No team found: the Overview tab lists the owner's decisions and the leaders' calls of the session's team."]],
     ])
-    const [failed] = overviewBlocks({ kind: 'failed', reason: 'teamrig is not on the PATH.' }, 'meeting', NO_CARDS, CLOCK)
+    const [failed] = overviewBlocks({ kind: 'failed', reason: 'teamrig is not on the PATH.' }, pick('meeting'), NO_CARDS, CLOCK)
     expect(failed?.rows[0]?.spans).toEqual([{ text: 'The decisions could not be read: teamrig is not on the PATH.', color: 'warning' }])
   })
 
-  test("counts the leaders' approvals in the heading's breakdown without listing them", () => {
-    const calls = [call('T1', { category: 'approval', changes: [] }), call('T2', { category: 'approval', changes: [] }), call('T3', { ownerSet: true }), call('T4', { category: 'budget' })]
-    const blocks = overviewBlocks(read(calls), 'meeting', NO_CARDS, CLOCK)
+  const approvalCalls = [call('T1', { category: 'approval', changes: [] }), call('T2', { category: 'approval', changes: [] }), call('T3', { ownerSet: true }), call('T4', { category: 'budget' })]
+  const callTasks = (blocks: Block[]): string[] => blocks.filter(block => block.key.startsWith('overview:call:')).map(block => block.key.split(':')[2] ?? '')
+
+  test("counts the leaders' approvals in the heading's breakdown, folded to one closed row a press opens", () => {
+    const blocks = overviewBlocks(read(approvalCalls), pick('meeting'), NO_CARDS, CLOCK)
     const lead = blocks.find(block => block.key === 'overview:lead')
     expect(lead?.rows.map(textOf)).toEqual(["Leads' calls · 4  on what you set 1 · budget 1 · approvals 2"])
-    expect(blocks.filter(block => block.key.startsWith('overview:call:')).map(block => block.key.split(':')[2])).toEqual(['T3', 'T4'])
+    expect(callTasks(blocks)).toEqual(['T3', 'T4'])
+    const fold = blocks[blocks.length - 1]
+    expect(fold?.folds).toBe(APPROVALS_KEY)
+    expect(fold?.rows.map(textOf)).toEqual(['  ▸ approvals 2'])
+  })
+
+  test('lists the approvals under their row once a press opened it, served order kept', () => {
+    const blocks = overviewBlocks(read(approvalCalls), { window: 'meeting', toggled: [APPROVALS_KEY] }, NO_CARDS, CLOCK)
+    expect(callTasks(blocks)).toEqual(['T3', 'T4', 'T1', 'T2'])
+    expect(blocks.find(block => block.key === APPROVALS_KEY)?.rows.map(textOf)).toEqual(['  ▾ approvals 2'])
+  })
+
+  test('draws no approvals row with no approval in the window', () => {
+    const blocks = overviewBlocks(read([call('T3')]), { window: 'meeting', toggled: [APPROVALS_KEY] }, NO_CARDS, CLOCK)
+    expect(blocks.some(block => block.key === APPROVALS_KEY)).toBe(false)
   })
 })
 
@@ -122,7 +141,7 @@ describe('leadOrder', () => {
     ]
     const { listed, approvals } = leadOrder(calls)
     expect(listed.map(each => each.task)).toEqual(['T4', 'T3', 'T6', 'T5', 'T10', 'T1', 'T7', 'T2'])
-    expect(approvals).toBe(1)
+    expect(approvals.map(each => each.task)).toEqual(['T8'])
   })
 })
 

@@ -11,14 +11,14 @@
 // are capped. Widths are display cells (width.ts), so CJK and emoji sequences wrap where the terminal
 // wraps them and a cut never lands inside one.
 import type { LogRead, MeetingPress, RefFile, SessionPress } from '../types'
-import { meetingPressKey, repliesPressKey, statsPressKey, type ActPress, type Block, type InboxPress, type NoteField, type RepliesPress, type Row, type Span, type StatsPress } from './rows'
+import { meetingPressKey, overviewPressKey, repliesPressKey, statsPressKey, type ActPress, type Block, type InboxPress, type NoteField, type OverviewPress, type RepliesPress, type Row, type Span, type StatsPress } from './rows'
 import { cells, graphemes } from './width'
 
 /**
  * A piece of a line that holds a press: a task id and the task it names, a reference file and the file it names, an
  * unread count and the inbox it opens, a Teams tab key, a session a press ties the tab to, a press on a meeting,
  * a session act's press on a session's row, an owner act's press on a task's card, the scope or range a Stats tab
- * press picks, or the words between them.
+ * press picks, a Replies tab scope, an Overview tab window, or the words between them.
  */
 export type Piece =
   | { kind: 'id'; span: Span; task: string }
@@ -31,6 +31,7 @@ export type Piece =
   | { kind: 'act'; span: Span; acts: ActPress }
   | { kind: 'stats'; span: Span; stats: StatsPress }
   | { kind: 'replies'; span: Span; replies: RepliesPress }
+  | { kind: 'overview'; span: Span; overview: OverviewPress }
   | { kind: 'words'; spans: Span[] }
 /**
  * A run of a card's lines: a Text of the lines that hold no press (`text`), one line that holds one (`line`), its
@@ -121,14 +122,15 @@ function sameStyle(a: Span, b: Span): boolean {
     a.acts?.task === b.acts?.task &&
     a.acts?.press === b.acts?.press &&
     (a.stats === undefined ? undefined : statsPressKey(a.stats)) === (b.stats === undefined ? undefined : statsPressKey(b.stats)) &&
-    (a.replies === undefined ? undefined : repliesPressKey(a.replies)) === (b.replies === undefined ? undefined : repliesPressKey(b.replies))
+    (a.replies === undefined ? undefined : repliesPressKey(a.replies)) === (b.replies === undefined ? undefined : repliesPressKey(b.replies)) &&
+    (a.overview === undefined ? undefined : overviewPressKey(a.overview)) === (b.overview === undefined ? undefined : overviewPressKey(b.overview))
   )
 }
 
 /**
  * Whether `span` is a press drawn as a piece of its line: a task id or a reference file in a card, an inbox count, a
  * Teams tab key, a session to tie the tab to, a press on a meeting, a session act, an owner act on a task, a Stats tab
- * scope or range, a Replies tab scope.
+ * scope or range, a Replies tab scope, an Overview tab window.
  */
 function isPress(span: Span): boolean {
   return (
@@ -141,7 +143,8 @@ function isPress(span: Span): boolean {
     span.sessionAct !== undefined ||
     span.acts !== undefined ||
     span.stats !== undefined ||
-    span.replies !== undefined
+    span.replies !== undefined ||
+    span.overview !== undefined
   )
 }
 
@@ -325,6 +328,7 @@ export function piecesOf(line: readonly Span[]): Piece[] {
     else if (span.acts !== undefined) pieces.push({ kind: 'act', span, acts: span.acts })
     else if (span.stats !== undefined) pieces.push({ kind: 'stats', span, stats: span.stats })
     else if (span.replies !== undefined) pieces.push({ kind: 'replies', span, replies: span.replies })
+    else if (span.overview !== undefined) pieces.push({ kind: 'overview', span, overview: span.overview })
     else if (last?.kind === 'words') last.spans.push(span)
     else pieces.push({ kind: 'words', spans: [span] })
   }

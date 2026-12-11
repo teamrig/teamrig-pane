@@ -20,6 +20,7 @@ import {
   openInbox,
   openPage,
   openPlace,
+  pickOverview,
   pickReplies,
   pickStats,
   readFilePage,
@@ -312,6 +313,15 @@ describe('pickReplies', () => {
   })
 })
 
+describe('pickOverview', () => {
+  test('a window pick stores it, the body kept where it was', async () => {
+    const store = from({ view: 'overview', bodyScroll: SCROLLED })
+    await pickOverview(store, { kind: 'window', window: 'week' })
+    expect(store.state.overviewWindow).toBe('week')
+    expect(store.state.bodyScroll).toBe(SCROLLED)
+  })
+})
+
 describe('closeStatsList', () => {
   test("back from a Health count's tasks shows the numbers from their top, folded anew", async () => {
     const store = from({ view: 'stats', statsList: 'opened', bodyScroll: SCROLLED })
@@ -350,6 +360,14 @@ describe('fold', () => {
     expect(store.state.meetingsOpen).toEqual(['meet:1'])
     await fold(store, 'meet:1', 'meetings', LIST)
     expect(store.state.meetingsOpen).toEqual([])
+  })
+
+  test("on the Overview tab, the leaders' approvals open, and close on a second press", async () => {
+    const store = from({ view: 'overview' })
+    await fold(store, 'overview:approvals', 'overview', LIST)
+    expect(store.state.overviewToggled).toEqual(['overview:approvals'])
+    await fold(store, 'overview:approvals', 'overview', LIST)
+    expect(store.state.overviewToggled).toEqual([])
   })
 
   test('on the Stats tab, a section is toggled and no other list', async () => {
