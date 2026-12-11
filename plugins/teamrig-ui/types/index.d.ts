@@ -1166,6 +1166,8 @@ export type PaneState = {
   overview: OverviewView
   /** The window the Overview tab lists calls in (hooks/overview-window.ts), as its window row's press picked. */
   overviewWindow: OverviewWindow
+  /** The Overview tab's folds the person opened against their default (hooks/overview-rows.ts): its approvals row, by key. */
+  overviewToggled: readonly string[]
 }
 
 /**

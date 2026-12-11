@@ -77,7 +77,7 @@ export const NO_FILES: FilePages = {}
 /** The Teams tab's tree (team-source.ts) while its first read runs, and in a project with no team. */
 export const TEAM_READING: TeamView = { kind: 'reading' }
 export const NO_TEAM_TREE: TeamView = { kind: 'no-team' }
-/** No row flipped against its default: the Teams tab's nodes, the open meetings, the Stats sections, the Done page's rows. */
+/** No row flipped against its default: the Teams tab's nodes, the open meetings, the Stats sections, the Done page's rows, the Overview tab's approvals. */
 const NOTHING_TOGGLED: readonly string[] = []
 /** The Meetings view's list (meetings.ts) while its first read runs, and in a project with no team. */
 const MEETINGS_READING: MeetingsView = { kind: 'reading' }
@@ -152,4 +152,5 @@ export const INITIAL_STATE: PaneState = {
   repliesScope: NO_REPLIES_SCOPE,
   overview: OVERVIEW_READING,
   overviewWindow: DEFAULT_WINDOW,
+  overviewToggled: NOTHING_TOGGLED,
 }

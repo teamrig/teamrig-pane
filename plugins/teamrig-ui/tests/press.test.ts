@@ -151,6 +151,11 @@ describe('pressOfPiece', () => {
       piece: { kind: 'replies', span: SPAN, replies: { kind: 'scope', scope: 'team' } },
       press: { kind: 'replies', press: { kind: 'scope', scope: 'team' } },
     },
+    {
+      name: 'an Overview tab window pick',
+      piece: { kind: 'overview', span: SPAN, overview: { kind: 'window', window: 'day' } },
+      press: { kind: 'overview', press: { kind: 'window', window: 'day' } },
+    },
   ]
   for (const { name, piece, press } of cases) {
     test(name, () => {

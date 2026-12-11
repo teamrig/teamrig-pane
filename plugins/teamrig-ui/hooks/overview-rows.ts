@@ -1,13 +1,13 @@
 // The Overview tab as blocks of rows (rows.ts, T5682): what the owner decided and what the leaders called, read from
 // teamrig's `decisions` document (overview-source.ts) and cut to the window picked (overview-window.ts). On top the
-// window line: which window shows and from when, then each window, the picked one in brackets. Then the cards waiting
-// on the owner now (the snapshot's, as the Teams button counts them), the owner's own decisions, and the leaders'
-// calls: first those on what the owner set (`!`), then priority, dates, budget and scope, each with its glyph, served
-// order kept inside each; the leaders' approvals, many and routine, folded to one count line. Every call says who,
-// when, the task, what changed from → to, why (`why: none given` in the warning colour when the call gave none, so a
+// window line: which window shows and from when, then each window, the picked one in brackets, a press on another
+// picking it. Then the cards waiting on the owner now (the snapshot's, as the Teams button counts them), the owner's
+// own decisions, and the leaders' calls: first those on what the owner set (`!`), then priority, dates, budget and
+// scope, each with its glyph, served order kept inside each; the leaders' approvals, many and routine, folded to one
+// row a press opens to the list. Every call says who, when, the task, what changed from → to, why (`why: none given` in the warning colour when the call gave none, so a
 // missing why is seen) and what the task is now. Pure.
 import type { CallCategory, CallChange, CallRow, OverviewView, OverviewWindow, Snapshot, TaskStatus } from '../types'
-import { SEPARATOR, single, type Block, type Row, type Span } from './rows'
+import { FOLDED_MARK, OPEN_MARK, SEPARATOR, single, type Block, type Row, type Span } from './rows'
 import type { Tone } from './tone'
 import { callsIn, WINDOWS, windowStart } from './overview-window'
 import { momentWords, type Clock } from './zone'
@@ -18,6 +18,8 @@ export const VIEW = 'overview'
 const INDENT: Span = { text: '    ' }
 /** Between the parts of a call's head. */
 const GAP = '  '
+/** The leaders' approvals row's key, which its press opens or closes (presses.ts fold). */
+export const APPROVALS_KEY = `${VIEW}:approvals`
 
 /** Each window as the window line's choice names it. */
 export const WINDOW_LABELS: Readonly<Record<OverviewWindow, string>> = { meeting: 'since meeting', day: '24 h', week: '7 d' }
@@ -76,11 +78,13 @@ export function windowWords(window: OverviewWindow, view: Read, clock: Clock): s
   }
 }
 
-/** The window line: the window's words, then each window, the picked one in brackets. */
+/** The window line: the window's words, then each window, the picked one in brackets, each other a press that picks it. */
 function windowBlock(window: OverviewWindow, view: Read, clock: Clock): Block {
   const choices = WINDOWS.flatMap((each): Span[] => [
     { text: GAP },
-    each === window ? { text: `[${WINDOW_LABELS[each]}]`, color: 'accent', bold: true } : { text: WINDOW_LABELS[each] },
+    each === window
+      ? { text: `[${WINDOW_LABELS[each]}]`, color: 'accent', bold: true }
+      : { text: WINDOW_LABELS[each], overview: { kind: 'window', window: each } },
   ])
   return single(`${VIEW}:window`, [{ text: windowWords(window, view, clock), dim: true }, ...choices], INDENT)
 }
@@ -134,12 +138,24 @@ export function callBlock(call: CallRow, clock: Clock): Block {
 }
 
 /** The leaders' calls in the order the tab lists them: on what the owner set first, then by LEAD_ORDER; approvals apart. */
-export function leadOrder(calls: readonly CallRow[]): { readonly listed: readonly CallRow[]; readonly approvals: number } {
+export function leadOrder(calls: readonly CallRow[]): { readonly listed: readonly CallRow[]; readonly approvals: readonly CallRow[] } {
   const lead = calls.filter(call => call.kind === 'lead')
   const ownerSet = lead.filter(call => call.ownerSet)
   const rest = lead.filter(call => !call.ownerSet)
   const grouped = LEAD_ORDER.flatMap(category => rest.filter(call => call.category === category))
-  return { listed: [...ownerSet, ...grouped], approvals: rest.filter(call => call.category === 'approval').length }
+  return { listed: [...ownerSet, ...grouped], approvals: rest.filter(call => call.category === 'approval') }
+}
+
+/**
+ * The leaders' approvals as one row, `▸ approvals 6`, a press that opens it to the approvals, served order kept, and
+ * closes it again; closed until a press opens it (`toggled`), none drawn with no approval in the window.
+ */
+function approvalBlocks(approvals: readonly CallRow[], toggled: readonly string[], clock: Clock): Block[] {
+  if (approvals.length === 0) return []
+  const open = toggled.includes(APPROVALS_KEY)
+  const row: Row = { key: APPROVALS_KEY, spans: [{ text: '  ' }, open ? OPEN_MARK : FOLDED_MARK, { text: `approvals ${approvals.length}`, dim: true }] }
+  const fold: Block = { key: APPROVALS_KEY, folds: APPROVALS_KEY, rows: [row] }
+  return open ? [fold, ...approvals.map(call => callBlock(call, clock))] : [fold]
 }
 
 /** The breakdown after the Leads' calls heading: `on what you set 2 · priority 3 · approvals 6`, the groups held. */
@@ -153,8 +169,12 @@ function breakdownSpans(listed: readonly CallRow[], approvals: number): Span[] {
   return counts.filter(([, count]) => count > 0).flatMap(([words, count], i): Span[] => [i === 0 ? { text: GAP } : SEPARATOR, { text: `${words} ${count}`, dim: true }])
 }
 
+/** What the person picked on the Overview tab: the window its calls are cut to, and the folds they opened. */
+export type OverviewPicks = { readonly window: OverviewWindow; readonly toggled: readonly string[] }
+
 /** The Overview tab: its window line, its problems, the cards waiting on the owner, the owner's decisions and the leaders' calls; or why it has none. */
-export function overviewBlocks(view: OverviewView, window: OverviewWindow, snap: Pick<Snapshot, 'ownerCards'>, clock: Clock): Block[] {
+export function overviewBlocks(view: OverviewView, picks: OverviewPicks, snap: Pick<Snapshot, 'ownerCards'>, clock: Clock): Block[] {
+  const { window, toggled } = picks
   switch (view.kind) {
     case 'reading':
       return [note('Reading the decisions…')]
@@ -169,8 +189,8 @@ export function overviewBlocks(view: OverviewView, window: OverviewWindow, snap:
       const own = calls.filter(call => call.kind === 'owner')
       const { listed, approvals } = leadOrder(calls)
       const ownBlock: Block = { key: `${VIEW}:own`, rows: [heading(`${VIEW}:own`, 'Your decisions', own.length)] }
-      const leadHead = heading(`${VIEW}:lead`, "Leads' calls", listed.length + approvals)
-      const leadBlock: Block = { key: `${VIEW}:lead`, rows: [{ ...leadHead, spans: [...leadHead.spans, ...breakdownSpans(listed, approvals)] }] }
+      const leadHead = heading(`${VIEW}:lead`, "Leads' calls", listed.length + approvals.length)
+      const leadBlock: Block = { key: `${VIEW}:lead`, rows: [{ ...leadHead, spans: [...leadHead.spans, ...breakdownSpans(listed, approvals.length)] }] }
       return [
         windowBlock(window, view, clock),
         ...problems,
@@ -180,6 +200,7 @@ export function overviewBlocks(view: OverviewView, window: OverviewWindow, snap:
         ...own.map(call => callBlock(call, clock)),
         leadBlock,
         ...listed.map(call => callBlock(call, clock)),
+        ...approvalBlocks(approvals, toggled, clock),
       ]
     }
   }

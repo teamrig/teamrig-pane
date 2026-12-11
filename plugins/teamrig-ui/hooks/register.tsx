@@ -264,6 +264,8 @@ const OVERVIEW_SHAPE = 'overview-v1'
 const overview = atom({ plugin: 'teamrig-ui', key: 'overview' } as const, INITIAL_STATE.overview, { shape: OVERVIEW_SHAPE })
 /** The window the Overview tab lists calls in, as a press on its window row picked it: since the last meeting until then. */
 const overviewWindow = atom({ plugin: 'teamrig-ui', key: 'overviewWindow' } as const, INITIAL_STATE.overviewWindow)
+/** The Overview tab's folds a press opened, its approvals row closed until then. */
+const overviewToggled = atom({ plugin: 'teamrig-ui', key: 'overviewToggled' } as const, INITIAL_STATE.overviewToggled)
 /** The Done page's days, groups and `n more` rows the person flipped against their default (done-rows.ts), by key. */
 const doneToggled = atom({ plugin: 'teamrig-ui', key: 'doneToggled' } as const, INITIAL_STATE.doneToggled)
 /** What the last press on a Teams tab session row ([Meet], [Wake]) answered (session-acts.ts): cleared at each session start and each switch to the tab. */
@@ -323,6 +325,7 @@ function atomStore($: Context): PaneStore {
     repliesScope: { read: () => read($, repliesScope), update: change => update($, repliesScope, change) },
     overview: { read: () => read($, overview), update: change => update($, overview, change) },
     overviewWindow: { read: () => read($, overviewWindow), update: change => update($, overviewWindow, change) },
+    overviewToggled: { read: () => read($, overviewToggled), update: change => update($, overviewToggled, change) },
     doneToggled: { read: () => read($, doneToggled), update: change => update($, doneToggled, change) },
   }
   return {
