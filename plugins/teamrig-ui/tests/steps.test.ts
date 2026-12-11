@@ -49,11 +49,12 @@ function readers(): { readonly lives: ViewLives; readonly calls: string[] } {
       scheduling: { refresh: called('meetings read') },
       tallying: { refresh: called('stats folded') },
       replying: { refresh: called('replies read') },
+      overviewing: { refresh: called('overview read') },
     },
   }
 }
 
-const NO_READERS: ViewLives = { sizer: null, tracked: null, logging: null, teaming: null, scheduling: null, tallying: null, replying: null }
+const NO_READERS: ViewLives = { sizer: null, tracked: null, logging: null, teaming: null, scheduling: null, tallying: null, replying: null, overviewing: null }
 
 describe('go', () => {
   test('a step that leaves the places as they were moves nothing else', async () => {
@@ -182,12 +183,13 @@ describe('switchView', () => {
 
   test('reads the view it shows at once, and closes the Log page for its list', async () => {
     const taken: [PaneView, string[]][] = []
-    for (const target of ['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'] as const) {
+    for (const target of ['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'] as const) {
       const { lives, calls } = readers()
       await switchView(from(), target, lives)
       taken.push([target, calls])
     }
     expect(taken).toEqual([
+      ['overview', ['size open', 'overview read']],
       ['tasks', ['size open']],
       ['changes', ['size open', 'changes read']],
       ['log', ['size open', 'log page closed']],

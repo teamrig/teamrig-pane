@@ -1001,7 +1001,7 @@ test('a pane left minimized in a project teamrig is not set up for keeps its swi
   await start(on, { paneSize: 'minimized' }, { roots: {}, statuses: {} }, { USERPROFILE: HOME })
   await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })
   const pane = await $.ui.mount({ plugin: 'teamrig-ui', surface: 'terminal', component: 'Pane', requestId: 'teamrig-ui', props: WIDE })
-  expect(buttonKeys(await pane.drawn())).toEqual(['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'])
+  expect(buttonKeys(await pane.drawn())).toEqual(['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'])
 
   await pane.press({ key: 'changes' })
   expect(await pane.find({ text: SETUP_HEAD })).toBeDefined()
@@ -1348,7 +1348,7 @@ test('a drawing that throws shows the error under the mode buttons, and the next
   const pane = await $.ui.mount({ plugin: 'teamrig-ui', surface: 'terminal', component: 'Pane', requestId: 'teamrig-ui', props: PANE_PROPS })
 
   expect(await pane.find({ text: /^WARN the pane could not draw: .*state store unavailable/ })).toBeDefined()
-  expect(buttonKeys(await pane.drawn())).toEqual(['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', 'find-key', 'mine', 'all', 'done-page', 'keys'])
+  expect(buttonKeys(await pane.drawn())).toEqual(['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', 'find-key', 'mine', 'all', 'done-page', 'keys'])
 
   isStateDown = false
   await pane.redraw(PANE_PROPS)
@@ -1420,17 +1420,17 @@ test('a session starts minimized when the last one was left so: one row, docked 
   const pane = await $.ui.mount({ plugin: 'teamrig-ui', surface: 'terminal', component: 'Pane', requestId: 'teamrig-ui', props: PANE_PROPS })
 
   // The mark follows a `·` on the switch's last row where the two fit there, and takes a row of its own where not:
-  // in 48 columns `[ Replies ]`, wrapped under Stats, leaves it room; in 21, none.
+  // in 48 columns `[ Meetings ] [ Stats ] [ Replies ]` leaves it none, nor does 21; 200 columns hold the whole switch.
   const strips = [
-    { props: PANE_PROPS, texts: ['·', 'minimized, press a view'] },
+    { props: PANE_PROPS, texts: ['minimized, press a view'] },
     { props: { ...PANE_PROPS, bodyColumns: 23 }, texts: ['minimized, press a view'] },
-    { props: { ...PANE_PROPS, placement: 'inline' as const }, texts: ['·', 'minimized, press a view'] },
+    { props: { ...PANE_PROPS, placement: 'inline' as const }, texts: ['minimized, press a view'] },
     { props: WIDE, texts: ['·', 'minimized, press a view'] },
   ]
   for (const { props, texts } of strips) {
     await pane.redraw(props)
     expect((await pane.findAll({ type: 'Text' })).map(found => found.text)).toEqual(texts)
-    expect(buttonKeys(await pane.drawn())).toEqual(['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'])
+    expect(buttonKeys(await pane.drawn())).toEqual(['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'])
   }
   // The strip counts the unread lines too.
   expect(keyedProps(await pane.drawn(), 'inbox')).toMatchObject({ label: 'Inbox (2)' })
@@ -1447,19 +1447,20 @@ test('minimized, the mark after the switch is a group of its own: a dim · befor
   const pane = await $.ui.mount({ plugin: 'teamrig-ui', surface: 'terminal', component: 'Pane', requestId: 'teamrig-ui', props: WIDE })
 
   const mark = 'minimized, press a view'
-  expect(rowItems(await pane.drawn(), 'switch')).toEqual([['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', '·', mark]])
+  expect(rowItems(await pane.drawn(), 'switch')).toEqual([['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', '·', mark]])
   expect(await pane.find({ type: 'Text', text: /^·$/ })).toMatchObject({ props: { dimColor: true } })
   expect(await pane.find({ type: 'Text', text: mark })).toMatchObject({ props: { dimColor: true } })
-  // In 48 columns the mark fits beside the wrapped `[ Replies ]`, a `·` between.
+  // In 48 columns the mark fits beside no wrapped row: `[ Meetings ] [ Stats ] [ Replies ]` takes 34 cells of them.
   await pane.redraw(PANE_PROPS)
   expect(rowItems(await pane.drawn(), 'switch')).toEqual([
-    ['tasks', 'changes', 'log'],
-    ['inbox', 'team', 'meetings', 'stats'],
-    ['replies', '·', mark],
+    ['overview', 'tasks', 'changes'],
+    ['log', 'inbox', 'team'],
+    ['meetings', 'stats', 'replies'],
+    [mark],
   ])
   // In 21 columns `· minimized, press a view` fits beside no button: the mark starts a row, with no `·` before it.
   await pane.redraw({ ...PANE_PROPS, bodyColumns: 23 })
-  expect(rowItems(await pane.drawn(), 'switch')).toEqual([['tasks', 'changes'], ['log'], ['inbox'], ['team'], ['meetings'], ['stats', 'replies'], [mark]])
+  expect(rowItems(await pane.drawn(), 'switch')).toEqual([['overview'], ['tasks', 'changes'], ['log'], ['inbox'], ['team'], ['meetings'], ['stats', 'replies'], [mark]])
 })
 
 /** The band above the prompt (AbovePrompt) as the terminal raises it with no survey up. */
@@ -1534,9 +1535,9 @@ test('the band shows the task whether the pane is minimized or never drawn, and 
   expect(await bannerText(band)).toMatch(/^web-po · up next · ○ T1 {2}Ship the task pane/)
 
   const pane = await $.ui.mount({ plugin: 'teamrig-ui', surface: 'terminal', component: 'Pane', requestId: 'teamrig-ui', props: PANE_PROPS })
-  expect(buttonKeys(await pane.drawn())).toEqual(['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'])
-  // The strip is the switch alone: the title comes back with the pane. In 48 columns the mark shares Replies' row.
-  expect((await pane.findAll({ type: 'Text' })).map(found => found.text)).toEqual(['·', 'minimized, press a view'])
+  expect(buttonKeys(await pane.drawn())).toEqual(['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'])
+  // The strip is the switch alone: the title comes back with the pane. In 48 columns the mark takes a row of its own.
+  expect((await pane.findAll({ type: 'Text' })).map(found => found.text)).toEqual(['minimized, press a view'])
   await pane.press({ key: 'tasks' })
   const title = childrenOf(keyedNode(await pane.drawn(), 'controls'))[0]
   expect(typeOf(title)).toBe('Text')
@@ -1757,22 +1758,22 @@ test('the Tasks / Changes / Conversations / Inbox / Teams / Meetings / Stats swi
   for (const props of [PANE_PROPS, ...NARROW_AND_INLINE]) {
     await pane.redraw(props)
     const drawn = await pane.drawn()
-    expect(buttonKeys(keyedNode(drawn, 'switch'))).toEqual(['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'])
+    expect(buttonKeys(keyedNode(drawn, 'switch'))).toEqual(['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'])
     // Then the mode buttons, past the Find row the dock draws between them.
-    expect(buttonKeys(drawn).filter(key => key !== 'find-key').slice(0, 10)).toEqual(['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', 'mine', 'all'])
-    // Packed in code (pack.ts), a row Box a row: `[ Tasks ] [ Changes ] [ Conversations ]` takes 39 cells, one row
-    // in a 50-column dock (48 inside its padding), `[ Inbox (2) ] [ Teams ] [ Meetings ] [ Stats ]` wrapping under them and
-    // `[ Replies ]` under those; at 20 and 12 columns a row a button.
+    expect(buttonKeys(drawn).filter(key => key !== 'find-key').slice(0, 11)).toEqual(['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', 'mine', 'all'])
+    // Packed in code (pack.ts), a row Box a row: `[ Overview ] [ Tasks ] [ Changes ]` takes 34 cells, one row in a
+    // 50-column dock (48 inside its padding), `[ Conversations ] [ Inbox (2) ] [ Teams ]` wrapping under them and
+    // `[ Meetings ] [ Stats ] [ Replies ]` under those; at 20 and 12 columns a row a button.
     const rows = childrenOf(keyedNode(drawn, 'switch')).map(row => buttonKeys(row))
-    const narrowRows = [['tasks'], ['changes'], ['log'], ['inbox'], ['team'], ['meetings'], ['stats'], ['replies']]
-    expect(rows).toEqual(props.bodyColumns === 50 ? [['tasks', 'changes', 'log'], ['inbox', 'team', 'meetings', 'stats'], ['replies']] : narrowRows)
+    const narrowRows = [['overview'], ['tasks'], ['changes'], ['log'], ['inbox'], ['team'], ['meetings'], ['stats'], ['replies']]
+    expect(rows).toEqual(props.bodyColumns === 50 ? [['overview', 'tasks', 'changes'], ['log', 'inbox', 'team'], ['meetings', 'stats', 'replies']] : narrowRows)
   }
   await pane.redraw(PANE_PROPS)
   await pane.press({ key: 'changes' })
   for (const props of [PANE_PROPS, ...NARROW_AND_INLINE]) {
     await pane.redraw(props)
     // The Changes view has no modes: the switch alone, past the Find row the dock draws under it.
-    expect(buttonKeys(await pane.drawn()).filter(key => key !== 'find-key')).toEqual(['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'])
+    expect(buttonKeys(await pane.drawn()).filter(key => key !== 'find-key')).toEqual(['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies'])
   }
 })
 
@@ -2008,7 +2009,7 @@ test('from the minimized strip, Changes opens the pane in full on the Changes vi
   expect(store.get('paneSize')).toBe('open')
   expect(await pane.find({ text: /No git repo yet/ })).toBeDefined()
   // The switch, then the Find row under it.
-  expect(buttonKeys(await pane.drawn())).toEqual(['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', 'find-key'])
+  expect(buttonKeys(await pane.drawn())).toEqual(['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', 'find-key'])
 })
 
 const WEB_LOG = '/Homes/tester/.teamrig/teams/web/state/turn-log'
@@ -2075,7 +2076,7 @@ test('a press on a conversation opens its page: its title, its lines oldest firs
 
   await pane.press({ key: 'log' })
   await pane.press({ key: 'log:conv:api:c-1' })
-  expect(buttonKeys(await pane.drawn())).toEqual(['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', 'back'])
+  expect(buttonKeys(await pane.drawn())).toEqual(['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', 'back'])
   expect(await pane.find({ text: /^lead · /m })).toBeUndefined()
   // Under back, the trail says where the page is, as a task's page does, and its row is cut at its end.
   expect(await drawnLines(pane)).toContain('Conversations › Ship the log view')
@@ -2102,7 +2103,7 @@ test('a press on a conversation opens its page: its title, its lines oldest firs
 
   await pane.press({ key: 'back' })
   // The list draws the Find field again (s: Find before it), the page none.
-  expect(buttonKeys(await pane.drawn())).toEqual(['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', 'find-key', 'log:conv:api:c-1', 'log:conv:lead:c-1'])
+  expect(buttonKeys(await pane.drawn())).toEqual(['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies', 'find-key', 'log:conv:api:c-1', 'log:conv:lead:c-1'])
 
   // Log from a page shows the list too, and inline the list shows alone.
   await pane.press({ key: 'log:conv:api:c-1' })
@@ -2564,6 +2565,7 @@ test("a task id in an open card opens that task's page: its title and card alone
   // No status bar and no close cards on a page: the bar counts the list, and the page holds no card to close. Its card
   // names T58, planned first, T52, of another owner, which needs it, and the file it references.
   expect(buttonKeys(drawn)).toEqual([
+    'overview',
     'tasks',
     'changes',
     'log',
@@ -2592,9 +2594,9 @@ test("a task id in an open card opens that task's page: its title and card alone
   await pane.press({ key: gotoKey(drawn, 'T58') })
   expect(screenOf(await pane.drawn())).toEqual([
     ' [web] po',
-    ' Tasks Changes Conversations',
-    ' Inbox (2) Teams Meetings Stats',
-    ' Replies',
+    ' Overview Tasks Changes',
+    ' Conversations Inbox (2) Teams',
+    ' Meetings Stats Replies',
     ' Find',
     ' Keys go to Claude · click the field to search',
     ' mine all · done › · keys',
@@ -2650,6 +2652,7 @@ test('back, forward and the trail step through the places; the list keeps the he
   await pane.press({ key: 'crumb:0' })
   drawn = await pane.drawn()
   expect(buttonKeys(drawn)).toEqual([
+    'overview',
     'tasks',
     'changes',
     'log',
@@ -2734,9 +2737,9 @@ test("a reference file in an open card opens as a page: its name, where it was r
   await pane.press({ key: toFile })
   expect(screenOf(await pane.drawn())).toEqual([
     ' [web] po',
-    ' Tasks Changes Conversations',
-    ' Inbox (2) Teams Meetings Stats',
-    ' Replies',
+    ' Overview Tasks Changes',
+    ' Conversations Inbox (2) Teams',
+    ' Meetings Stats Replies',
     ' Find',
     ' Keys go to Claude · click the field to search',
     ' mine all · done › · keys',
@@ -2901,9 +2904,9 @@ test('the dock always draws the Find field, s moving the focus into it; each cha
   // no words.
   expect(screenOf(drawn)).toEqual([
     ' [web] po',
-    ' Tasks Changes Conversations',
-    ' Inbox (2) Teams Meetings Stats',
-    ' Replies',
+    ' Overview Tasks Changes',
+    ' Conversations Inbox (2) Teams',
+    ' Meetings Stats Replies',
     ' Find  clear',
     ' Keys go to Claude · click the field to search',
     ' mine all · done › · keys',
@@ -3009,8 +3012,8 @@ test('the Find field keeps its index among the focusable elements on the list, w
   drawn = await pane.drawn()
   expect(keyedNode(drawn, 'week-steps')).not.toBe(null)
   indexes.push(fieldIndex(drawn))
-  // After Tasks, Changes, Log, Inbox, Teams, Meetings, Stats, Replies and s: Find.
-  expect(indexes).toEqual([9, 9, 9, 9, 9])
+  // After Overview, Tasks, Changes, Log, Inbox, Teams, Meetings, Stats, Replies and s: Find.
+  expect(indexes).toEqual([10, 10, 10, 10, 10])
 })
 
 test("the line under the Find field says where the keys go: to Claude's prompt, to the pane, typed into the search, or on a result", async ($, on) => {
@@ -3135,9 +3138,9 @@ test('done (h) opens the Done page at the week of now; prev (p) and next (l) ste
   expect(await pane.find({ type: 'Text', text: /^next ›$/ })).toMatchObject({ props: { dimColor: true } })
   expect(screenOf(drawn)).toEqual([
     ' [web] po',
-    ' Tasks Changes Conversations',
-    ' Inbox (2) Teams Meetings Stats',
-    ' Replies',
+    ' Overview Tasks Changes',
+    ' Conversations Inbox (2) Teams',
+    ' Meetings Stats Replies',
     ' Find',
     ' Keys go to Claude · click the field to search',
     ' mine all · done › · keys',
@@ -3222,9 +3225,9 @@ test('keys (k) opens the Keys page, every key the pane answers in a grid at the 
   await pane.press({ key: 'keys' })
   expect(screenOf(await pane.drawn())).toEqual([
     ' [web] po',
-    ' Tasks Changes Conversations',
-    ' Inbox (2) Teams Meetings Stats',
-    ' Replies',
+    ' Overview Tasks Changes',
+    ' Conversations Inbox (2) Teams',
+    ' Meetings Stats Replies',
     ' Find',
     ' Keys go to Claude · click the field to search',
     ' mine all · done › · keys',
@@ -3233,10 +3236,11 @@ test('keys (k) opens the Keys page, every key the pane answers in a grid at the 
     ' Tasks › Keys',
     ` ${'─'.repeat(PANE_PROPS.bodyColumns - 2)}`,
     '',
-    ` ${'t  Tasks'.padEnd(18)}d  Changes`,
-    ` ${'g  Conversations'.padEnd(18)}u  Inbox`,
-    ` ${'e  Teams'.padEnd(18)}j  Meetings`,
-    ' r  Stats          x  Replies',
+    ` ${'z  Overview'.padEnd(18)}t  Tasks`,
+    ` ${'d  Changes'.padEnd(18)}g  Conversations`,
+    ` ${'u  Inbox'.padEnd(18)}e  Teams`,
+    ` ${'j  Meetings'.padEnd(18)}r  Stats`,
+    ' x  Replies',
     '',
     ` ${'s  Find'.padEnd(18)}m  mine`,
     ` ${'a  all'.padEnd(18)}h  done`,

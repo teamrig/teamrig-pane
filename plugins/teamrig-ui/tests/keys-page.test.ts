@@ -20,7 +20,7 @@ describe('keys page', () => {
 
   test('at 52 columns each group is three columns of the widest entry (16 cells) with 2 between, then the bar and the dock’s own keys', () => {
     expect(wordsOf(keysBlocks(52, KEYS_WORDS.page))).toEqual([
-      [`${'t  Tasks'.padEnd(18)}${'d  Changes'.padEnd(18)}g  Conversations`, `${'u  Inbox'.padEnd(18)}${'e  Teams'.padEnd(18)}j  Meetings`, `${'r  Stats'.padEnd(18)}x  Replies`],
+      [`${'z  Overview'.padEnd(18)}${'t  Tasks'.padEnd(18)}d  Changes`, `${'g  Conversations'.padEnd(18)}${'u  Inbox'.padEnd(18)}e  Teams`, `${'j  Meetings'.padEnd(18)}${'r  Stats'.padEnd(18)}x  Replies`],
       [`${'s  Find'.padEnd(18)}${'m  mine'.padEnd(18)}a  all`, `${'h  done'.padEnd(18)}${'c  close cards'.padEnd(18)}k  keys`],
       [`${'b  back'.padEnd(18)}${'f  forward'.padEnd(18)}p  week before`, 'l  week after'],
       ['o v w i n  only that status; again shows all'],
@@ -36,13 +36,13 @@ describe('keys page', () => {
   })
 
   test('a narrower body takes fewer columns, one at least, and no row ends in padding', () => {
-    expect(wordsOf(keysBlocks(48, []))[0]).toEqual([`${'t  Tasks'.padEnd(18)}d  Changes`, `${'g  Conversations'.padEnd(18)}u  Inbox`, `${'e  Teams'.padEnd(18)}j  Meetings`, `${'r  Stats'.padEnd(18)}x  Replies`])
-    expect(wordsOf(keysBlocks(10, []))[0]).toEqual(['t  Tasks', 'd  Changes', 'g  Conversations', 'u  Inbox', 'e  Teams', 'j  Meetings', 'r  Stats', 'x  Replies'])
+    expect(wordsOf(keysBlocks(48, []))[0]).toEqual([`${'z  Overview'.padEnd(18)}t  Tasks`, `${'d  Changes'.padEnd(18)}g  Conversations`, `${'u  Inbox'.padEnd(18)}e  Teams`, `${'j  Meetings'.padEnd(18)}r  Stats`, 'x  Replies'])
+    expect(wordsOf(keysBlocks(10, []))[0]).toEqual(['z  Overview', 't  Tasks', 'd  Changes', 'g  Conversations', 'u  Inbox', 'e  Teams', 'j  Meetings', 'r  Stats', 'x  Replies'])
   })
 
   test('a key is bold, its words plain; the bar line wraps under its words', () => {
     const [views, , , bar] = keysBlocks(48, [])
-    expect(views?.rows[0]?.spans.slice(0, 2)).toEqual([{ text: 't', bold: true }, { text: '  Tasks' }])
+    expect(views?.rows[0]?.spans.slice(0, 2)).toEqual([{ text: 'z', bold: true }, { text: '  Overview' }])
     expect(bar?.rows[0]?.spans[0]).toEqual({ text: 'o v w i n', bold: true })
     expect(bar?.rows[0]?.hang).toEqual({ text: ' '.repeat(11) })
   })

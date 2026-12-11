@@ -27,7 +27,7 @@ const TASKS: TaskRow[] = [
 ].map(task => rowOf(task))
 const SNAP: Snapshot = { tasks: TASKS, area: 'po', areaSource: 'pinned', unreadInbox: null, inbox: [], problem: null, ...NO_TEAM, ...SNAPSHOT_SETTINGS, now: NOW }
 const STATE: PaneState = { ...INITIAL_STATE, snapshot: SNAP }
-const NO_READERS: ViewLives = { sizer: null, tracked: null, logging: null, teaming: null, scheduling: null, tallying: null, replying: null }
+const NO_READERS: ViewLives = { sizer: null, tracked: null, logging: null, teaming: null, scheduling: null, tallying: null, replying: null, overviewing: null }
 const CLI: TeamrigCli = { kind: 'found', main: 'K/teamrig/dist/cli/main.js' }
 
 const PORTS: Ports = {
@@ -197,7 +197,7 @@ describe('the first drawing', () => {
     expect(app.drawn.length).toBe(1)
     expect(last(app).length).toBe(SHORT.rows)
     expect((last(app)[0] ?? '').trim()).toBe('po (pinned)')
-    expect(shown(app)).toContain('[ Tasks ] [ Changes ] [ Conversations ] [ Inbox ]')
+    expect(shown(app)).toContain('[ Overview ] [ Tasks ] [ Changes ] [ Conversations ]')
     expect(shown(app)).toContain('○ T50  Task number 0')
     await app.idle()
     expect(app.drawn.length).toBe(1)
@@ -216,17 +216,17 @@ describe('the first drawing', () => {
     await app.resize({ columns: 80, rows: 20 })
     expect(app.drawn.length).toBe(2)
     expect(last(app).length).toBe(20)
-    expect(shown(app)).toContain('[ Tasks ] [ Changes ] [ Conversations ] [ Inbox ] [ Teams ]')
+    expect(shown(app)).toContain('[ Overview ] [ Tasks ] [ Changes ] [ Conversations ] [ Inbox ]')
   })
 })
 
 describe('the ring', () => {
   test('Tab steps it, and Enter presses its stop, each key on its own drawing', async () => {
     const app = await started(SHORT)
-    await app.keys(...Array.from({ length: 6 }, () => named('tab')), named('enter'))
+    await app.keys(...Array.from({ length: 7 }, () => named('tab')), named('enter'))
     expect(shown(app)).toContain('Reading the meetings…')
-    expect(app.drawn.length).toBe(8)
-    expect((await app.store.read('ring')).count).toBe(7)
+    expect(app.drawn.length).toBe(9)
+    expect((await app.store.read('ring')).count).toBe(8)
   })
 
   test('Shift+Tab from no stop lands on the last, shown by moving the window, and Tab goes round to the first', async () => {
@@ -324,7 +324,7 @@ describe('the window', () => {
   test('keys with no part in a list do nothing', async () => {
     const app = await started(SHORT)
     const first = last(app)
-    await app.keys(named('left'), named('right'), named('delete'), named('backspace'), named('enter'), named('escape'), char('z'))
+    await app.keys(named('left'), named('right'), named('delete'), named('backspace'), named('enter'), named('escape'), char('0'))
     expect(last(app)).toEqual(first)
   })
 })
