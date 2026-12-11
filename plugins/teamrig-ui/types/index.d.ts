@@ -169,6 +169,54 @@ export type ReplyRow = {
   readonly due: number
 }
 
+/** Who made a call the Overview view lists: the owner, or a leader (teamrig's `decisions` document). */
+export type CallKind = 'owner' | 'lead'
+
+/**
+ * What a call is about: `order` a task the owner asked for, `decision` the owner's answer to a card, `approval` a
+ * verdict on an approval wait; the rest are task fields a leader changed on a task it does not own.
+ */
+export type CallCategory = 'order' | 'decision' | 'approval' | 'priority' | 'dates' | 'scope' | 'budget'
+
+/** One field a call changed, each side as text (`p2`, `2030-01-09`); null for none. */
+export type CallChange = {
+  readonly field: string
+  readonly from: string | null
+  readonly to: string | null
+}
+
+/**
+ * One decision or call as the Overview view shows it (hooks/decisions-document.ts): the owner's order, decision,
+ * approval or edit, or a leader's approval or change to a task it does not own. `at` is ms.
+ */
+export type CallRow = {
+  readonly task: string
+  /** The task's title now; null for a task the register no longer holds. */
+  readonly title: string | null
+  readonly at: number
+  /** The session that wrote it: the owner's source word, a leader's id, or a parent team's `<team>/<id>`. */
+  readonly by: string
+  readonly kind: CallKind
+  readonly category: CallCategory
+  /** What it changed; empty for an order or a decision. */
+  readonly changes: readonly CallChange[]
+  /** The note it was written with; null when it gave none, which the view shows as missing. */
+  readonly why: string | null
+  /** A leader's call on what the owner set: the view lists these first. */
+  readonly ownerSet: boolean
+  /** The task's status now; null as `title` is. */
+  readonly outcome: TaskStatus | null
+}
+
+/** The decisions document as the Overview view reads it: its window, the owner's last meeting's end, and its calls oldest first; moments in ms. */
+export type DecisionsRead = {
+  readonly since: number
+  readonly until: number
+  /** When the owner's last finished meeting ended; null when none has. */
+  readonly meetingEnded: number | null
+  readonly calls: readonly CallRow[]
+}
+
 /** Everything a drawing needs, rebuilt when a register file changes. */
 export type Snapshot = {
   /** The tasks a drawing can show: the active ones and those finished within HELD_DAYS of the fold (hooks/done.ts isHeldFinished). */
@@ -759,6 +807,21 @@ export type RepliesView =
       readonly scope: RepliesScope
       readonly session: string | null
       readonly rows: readonly ReplyRow[]
+      readonly problems: readonly string[]
+      readonly isLastRead: boolean
+    }
+  | { readonly kind: 'reading' }
+  | { readonly kind: 'no-team' }
+  | { readonly kind: 'failed'; readonly reason: string }
+
+/** The window the Overview view lists calls in: since the owner's last meeting ended, the last 24 h, or the last 7 days. */
+export type OverviewWindow = 'meeting' | 'day' | 'week'
+
+/** What the Overview tab draws of the decisions document: the window and calls served, last read when `isLastRead`, with the problems beside. */
+export type OverviewView =
+  | {
+      readonly kind: 'overview'
+      readonly decisions: DecisionsRead
       readonly problems: readonly string[]
       readonly isLastRead: boolean
     }

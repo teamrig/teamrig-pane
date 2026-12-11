@@ -156,6 +156,13 @@ export class Fields {
     return isOneOf(known, value) ? value : this.note(`${name} ${JSON.stringify(shownText(value))}`, standIn)
   }
 
+  /** An optional `oneOf`: null when null or left out; a word outside `known` is noted with the word, another type by its path. */
+  oneOfOrNull<Word extends string>(name: string, known: Readonly<Record<Word, true>>): Word | null {
+    const value = this.optional(name, isText)
+    if (value === null) return null
+    return isOneOf(known, value) ? value : this.note(`${name} ${JSON.stringify(shownText(value))}`, null)
+  }
+
   /** The record in a field. */
   part(name: string): Fields {
     return this.inside(name, this.required(name, isRecord, NO_FIELDS))

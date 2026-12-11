@@ -112,6 +112,17 @@ describe('Fields', () => {
     expect(fields.bad).toEqual(['colour "blue"', 'shade', 'built "toString"'])
   })
 
+  test('an optional word reads as served, null when null or left out, and is noted outside its set or of another type', () => {
+    const fields = new Fields({ colour: 'green', none: null, other: 'blue', shade: 3 })
+    expect(fields.oneOfOrNull('colour', COLOURS)).toBe('green')
+    expect(fields.oneOfOrNull('none', COLOURS)).toBeNull()
+    expect(fields.oneOfOrNull('absent', COLOURS)).toBeNull()
+    expect(fields.bad).toEqual([])
+    expect(fields.oneOfOrNull('other', COLOURS)).toBeNull()
+    expect(fields.oneOfOrNull('shade', COLOURS)).toBeNull()
+    expect(fields.bad).toEqual(['other "blue"', 'shade'])
+  })
+
   test('answers every text with nothing in it a terminal would act on', () => {
     const fields = new Fields({
       title: '\u001b[2Jwiped',
