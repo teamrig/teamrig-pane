@@ -1,6 +1,6 @@
 ---
 name: teamrig-ui-guide
-description: Use when running the teamrig pane, or to learn what it shows, its /teamrig-ui command, keys, Changes, Conversations, Inbox, Teams, Meetings, Stats, Replies views, where it finds the register, requirements.
+description: Use when running the teamrig pane, or to learn what it shows, its /teamrig-ui command, keys, Overview, Changes, Conversations, Inbox, Teams, Meetings, Stats, Replies views, where it finds the register, requirements.
 ---
 
 # teamrig-ui guide
@@ -112,6 +112,7 @@ groups (the views, the list's own, a page's steps, the status bar's) and how the
 
 | Key | What it does |
 | --- | --- |
+| `z` | The Overview tab: the owner's decisions and the leaders' calls since the last meeting, 24 h or 7 d (see [The Overview tab](#the-overview-tab)) |
 | `t` | The Tasks view |
 | `d` | The Changes view |
 | `g` | The Conversations view: each conversation of the team's sessions, titled by its task (see [The Conversations view](#the-conversations-view)) |
@@ -173,9 +174,9 @@ On top of the band, the first one-time step teamrig needs its person to take (te
 `type it in` button puts the step's command, as teamrig serves it (its `steps run` with `--yes`), in the prompt box
 as a draft, sending nothing; Enter takes the step. A toast says when the box refused it and what to type instead. It shows with no area too.
 
-Minimized, the pane is the `[Tasks] [Changes n] [Conversations] [Inbox (n)] [Teams] [Meetings] [Stats] [Replies]` switch, then a dim `· minimized, press a view`
+Minimized, the pane is the `[Overview] [Tasks] [Changes n] [Conversations] [Inbox (n)] [Teams] [Meetings] [Stats] [Replies]` switch, then a dim `· minimized, press a view`
 (on a row of its own, with no `·`, in a dock too narrow for both). A
-click on any of its buttons, `t`, `d`, `g`, `u`, `e`, `j`, `r` or `x`, or `/teamrig-ui` opens it in full again. Its size (open or minimized) is kept for the next
+click on any of its buttons, `z`, `t`, `d`, `g`, `u`, `e`, `j`, `r` or `x`, or `/teamrig-ui` opens it in full again. Its size (open or minimized) is kept for the next
 session.
 
 ## Where the pane sits
@@ -821,6 +822,34 @@ session's), every 3 seconds while the tab shows and at once on a press, teamrig 
 moved. It needs teamrig 0.534.0 or later; an older one refuses the read, and the tab says why. A problem teamrig names
 in the document is a `WARN` line over the replies; a run that fails after one worked keeps the replies last read under
 a `WARN` line. It has no Find field.
+
+## The Overview tab
+
+`z`, or Overview, first on the switch, lists what the owner decided and what the leaders called, as teamrig's
+`decisions` document serves them for the whole team. A window line leads it, the pick in brackets, a press on another
+window picking it:
+
+    since the last meeting, Tue 12-08 10:00 IST  [since meeting]  24 h  7 d
+
+It starts since the last daily meeting (with none yet, from a week back); `24 h` and `7 d` are one press
+away. Then:
+
+| Part | What it shows |
+| --- | --- |
+| Waiting on you | The cards waiting on the owner now, `? T12  title · session`, the id a press to its page |
+| Your decisions | The owner's own decisions and orders in the window |
+| Leads' calls | The leaders' calls, its heading counting each group (`on what you set 2 · priority 3 · approvals 6`): first those on what the owner set (`!`, red), then priority (`⇅`), dates (`⏱`), budget (`$`), scope (`⤳`), served order kept inside each |
+| `▸ approvals N` | The leaders' merge approvals, folded to one row; a press opens it to the list and closes it again |
+
+Each call is its glyph, who made it, when, the task (a press to its page) and its title (`no longer in the register`
+when gone), over what changed (`due 12-03 → 12-10`, `none` for a side with no value) and `now <status>`, then its
+why: the call's note quoted, or `why: none given` in amber, so a missing why is seen.
+
+It reads no register: one run of teamrig's `read` serves its `decisions` document every 3 seconds while the tab shows
+and at once on a press, teamrig answering `unchanged` while nothing moved; a press on the window reads nothing. It
+needs teamrig 0.554.0 or later; an older one refuses the read, and the tab says why. A problem teamrig names in the
+document is a `WARN` line over the calls; a run that fails after one worked keeps the calls last read under a `WARN`
+line. It has no Find field.
 
 ## How it relates to the teamrig CLI
 

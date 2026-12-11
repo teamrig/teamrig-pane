@@ -169,6 +169,54 @@ export type ReplyRow = {
   readonly due: number
 }
 
+/** Who made a call the Overview view lists: the owner, or a leader (teamrig's `decisions` document). */
+export type CallKind = 'owner' | 'lead'
+
+/**
+ * What a call is about: `order` a task the owner asked for, `decision` the owner's answer to a card, `approval` a
+ * verdict on an approval wait; the rest are task fields a leader changed on a task it does not own.
+ */
+export type CallCategory = 'order' | 'decision' | 'approval' | 'priority' | 'dates' | 'scope' | 'budget'
+
+/** One field a call changed, each side as text (`p2`, `2030-01-09`); null for none. */
+export type CallChange = {
+  readonly field: string
+  readonly from: string | null
+  readonly to: string | null
+}
+
+/**
+ * One decision or call as the Overview view shows it (hooks/decisions-document.ts): the owner's order, decision,
+ * approval or edit, or a leader's approval or change to a task it does not own. `at` is ms.
+ */
+export type CallRow = {
+  readonly task: string
+  /** The task's title now; null for a task the register no longer holds. */
+  readonly title: string | null
+  readonly at: number
+  /** The session that wrote it: the owner's source word, a leader's id, or a parent team's `<team>/<id>`. */
+  readonly by: string
+  readonly kind: CallKind
+  readonly category: CallCategory
+  /** What it changed; empty for an order or a decision. */
+  readonly changes: readonly CallChange[]
+  /** The note it was written with; null when it gave none, which the view shows as missing. */
+  readonly why: string | null
+  /** A leader's call on what the owner set: the view lists these first. */
+  readonly ownerSet: boolean
+  /** The task's status now; null as `title` is. */
+  readonly outcome: TaskStatus | null
+}
+
+/** The decisions document as the Overview view reads it: its window, the owner's last meeting's end, and its calls oldest first; moments in ms. */
+export type DecisionsRead = {
+  readonly since: number
+  readonly until: number
+  /** When the owner's last finished meeting ended; null when none has. */
+  readonly meetingEnded: number | null
+  readonly calls: readonly CallRow[]
+}
+
 /** Everything a drawing needs, rebuilt when a register file changes. */
 export type Snapshot = {
   /** The tasks a drawing can show: the active ones and those finished within HELD_DAYS of the fold (hooks/done.ts isHeldFinished). */
@@ -413,12 +461,13 @@ export type RequirementProblem =
   | { kind: 'check-failed'; requirement: 'Claude Code'; reason: string }
 
 /**
- * What the pane's body shows, picked with the switch over it: the register's tasks, the session's git changes
- * (hooks/changes.ts), the team sessions' prompts and replies (hooks/turn-log.ts), the session's inbox lines
- * (hooks/inbox.ts), the team tree (hooks/team.ts), the team's meetings (hooks/meetings.ts), the registers' numbers
- * (hooks/stats-source.ts), or the replies owed on the team's trackers (hooks/replies-source.ts).
+ * What the pane's body shows, picked with the switch over it: the owner's decisions and the leaders' calls
+ * (hooks/overview-source.ts), the register's tasks, the session's git changes (hooks/changes.ts), the team sessions'
+ * prompts and replies (hooks/turn-log.ts), the session's inbox lines (hooks/inbox.ts), the team tree (hooks/team.ts),
+ * the team's meetings (hooks/meetings.ts), the registers' numbers (hooks/stats-source.ts), or the replies owed on the
+ * team's trackers (hooks/replies-source.ts).
  */
-export type PaneView = 'tasks' | 'changes' | 'log' | 'inbox' | 'team' | 'meetings' | 'stats' | 'replies'
+export type PaneView = 'overview' | 'tasks' | 'changes' | 'log' | 'inbox' | 'team' | 'meetings' | 'stats' | 'replies'
 
 /**
  * A team folder a tab could not show the read of: its team id, why, and whether the tab draws the team as it last read
@@ -766,6 +815,21 @@ export type RepliesView =
   | { readonly kind: 'no-team' }
   | { readonly kind: 'failed'; readonly reason: string }
 
+/** The window the Overview view lists calls in: since the owner's last meeting ended, the last 24 h, or the last 7 days. */
+export type OverviewWindow = 'meeting' | 'day' | 'week'
+
+/** What the Overview tab draws of the decisions document: the window and calls served, last read when `isLastRead`, with the problems beside. */
+export type OverviewView =
+  | {
+      readonly kind: 'overview'
+      readonly decisions: DecisionsRead
+      readonly problems: readonly string[]
+      readonly isLastRead: boolean
+    }
+  | { readonly kind: 'reading' }
+  | { readonly kind: 'no-team' }
+  | { readonly kind: 'failed'; readonly reason: string }
+
 /** A meeting's status as teamrig keeps it (its meeting schedule's statuses). */
 export type MeetingStatus = 'scheduled' | 'started' | 'done' | 'dropped'
 
@@ -1098,15 +1162,21 @@ export type PaneState = {
   replies: RepliesView
   /** Whose replies the Replies tab lists, as its scope row's press picked; null until one does (hooks/replies-source.ts scopeOf). */
   repliesScope: RepliesScope | null
+  /** The decisions and calls the Overview tab shows (hooks/overview-source.ts), as last read. */
+  overview: OverviewView
+  /** The window the Overview tab lists calls in (hooks/overview-window.ts), as its window row's press picked. */
+  overviewWindow: OverviewWindow
+  /** The Overview tab's folds the person opened against their default (hooks/overview-rows.ts): its approvals row, by key. */
+  overviewToggled: readonly string[]
 }
 
 /**
  * The keys the dock keeps under shape tags (hooks/register.tsx SNAPSHOT_SHAPE, CARDS_SHAPE, CHANGES_SHAPE, KNOWN_SHAPE,
  * NAV_SHAPE, FILES_SHAPE, DIFFS_SHAPE, COPIES_SHAPE, LOG_SHAPE, RING_SHAPE, SETUP_SHAPE, SCROLL_SHAPE, TEAM_SHAPE,
- * MEETINGS_SHAPE, STATS_SHAPE, REPLIES_SHAPE), so a reload never draws a value an older pane wrote: the snapshot, the
- * open cards, the changes, the known repos, the places, the pages' details and the file pages' reads, the open diffs,
- * the outside files' copies, the Log view's list and page, the focus ring's landings, the setup, the body's window, the
- * team tree, the meetings, the Stats tab's numbers and the replies owed.
+ * MEETINGS_SHAPE, STATS_SHAPE, REPLIES_SHAPE, OVERVIEW_SHAPE), so a reload never draws a value an older pane wrote: the
+ * snapshot, the open cards, the changes, the known repos, the places, the pages' details and the file pages' reads, the
+ * open diffs, the outside files' copies, the Log view's list and page, the focus ring's landings, the setup, the body's
+ * window, the team tree, the meetings, the Stats tab's numbers, the replies owed and the decisions.
  */
 export type ShapedPaneKey =
   | 'snapshot'
@@ -1128,6 +1198,7 @@ export type ShapedPaneKey =
   | 'meetings'
   | 'stats'
   | 'replies'
+  | 'overview'
 
 declare module 'claude-code' {
   interface PluginState {

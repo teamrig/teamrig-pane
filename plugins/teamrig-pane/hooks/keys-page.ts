@@ -24,6 +24,7 @@ export const KEY_GROUPS: readonly KeyGroup[] = [
   {
     name: 'views',
     entries: [
+      { key: 'z', what: 'Overview' },
       { key: 't', what: 'Tasks' },
       { key: 'd', what: 'Changes' },
       { key: 'g', what: 'Conversations' },
