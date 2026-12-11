@@ -667,7 +667,7 @@ child team's only on one account and one reset: a child team on another keeps it
 current name (bold), how many sessions it leads (`(2)`, dim), its roles, each in a colour of
 its own (lead, `sub-lead` for a leader that is not the lead, delivery owner, security reviewer), then its service roles
 by their own names (`github`) and `GitHub watcher` for the session that hears the team's GitHub news, in one shared
-colour; then how many of its
+colour, as is any other config role, named by its key; then how many of its
 cards wait on the owner (the config's `register.ownerSource`) now, `? 2 decisions`, with a `[Meet]` press, and when the
 next card the owner put off comes back (`later Mon 11-02`, dim), then a `[Wake]` press on an active session's row. Its
 hire, review and retire days are on its card. The

@@ -99,7 +99,8 @@ export type SessionFacts = {
   readonly name: string
   /** On the team's config now; false for a retired session no longer on it. */
   readonly active: boolean
-  readonly roles: readonly Role[]
+  /** The roles its team config gives it, as teamrig serves them; one the pane has no words for by its key (team-card.ts). */
+  readonly roles: readonly string[]
   /** The service roles it holds by name, in name order; none for a retired session. */
   readonly serviceRoles: readonly string[]
   /** It hears its team's GitHub news no task owner takes. */
