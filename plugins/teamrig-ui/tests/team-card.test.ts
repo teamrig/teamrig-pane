@@ -139,6 +139,19 @@ describe('sessionCard', () => {
     expect(Object.values(ROLE_COLORS)).not.toContain(SERVICE_ROLE_COLOR)
   })
 
+  test('a role its team config gives that the pane has no words for reads by its key, in the shared colour, on its card and search words (T6941)', () => {
+    const ops = sessionOf('acme', 'ops')
+    const auditor = { ...ops, roles: ['securityReviewer', 'releaseManager', 'constructor'], serviceRoles: ['github'] }
+    expect(roleSpans(auditor)).toEqual([
+      { text: 'security reviewer', color: 'error' },
+      { text: 'releaseManager', color: SERVICE_ROLE_COLOR },
+      { text: 'constructor', color: SERVICE_ROLE_COLOR },
+      { text: 'github', color: SERVICE_ROLE_COLOR },
+    ])
+    expect(words(sessionCard(auditor, GUIDE, UTC))[1]).toBe(line('Role', 'security reviewer · releaseManager · constructor · github'))
+    expect(roleWords({ ...auditor, leads: 1 })).toEqual(['sub-lead', 'security reviewer', 'releaseManager', 'constructor', 'github'])
+  })
+
   test('each role in a colour of its own, on the Role row too; how many it leads and an area owner in plain text', () => {
     const ops = sessionOf('acme', 'ops')
     expect(roleSpans({ ...ops, leads: 1, roles: ['deliveryOwner', 'securityReviewer'] })).toEqual([

@@ -2,15 +2,14 @@
 // session on one now or retired from it, and the team folders teamrig could not serve, read field by field into plain
 // rows. A session comes as teamrig serves it, team by team in the tree's order and each team's sessions in its
 // config's order, its retired ones after them. A moment is read as milliseconds; a hire's review day stays the
-// `YYYY-MM-DD` text it is served as, a day on no clock. A role or a state a later minor adds is one the pane has no
-// drawing for, so it is passed over (the role dropped, the state null) rather than the session left out: who is on
-// the team still holds. A team, a session or a failed folder with a field the pane cannot read is left out, and the
+// `YYYY-MM-DD` text it is served as, a day on no clock. A role a later minor adds is kept by its key, which the Teams
+// tab draws as it is (team-card.ts); a state it adds is one the pane has no drawing for, so it reads as null rather
+// than the session left out: who is on the team still holds. A team, a session or a failed folder with a field the pane cannot read is left out, and the
 // left-out ones are told in one line each kind rather than drawn wrong. What a session asks, since when, its host and
 // its conversation are served too and not read until a view draws them. An `unchanged` answer holds no lists, so it
 // is never handed here. Pure.
 import { Fields, isList, isOneOf, leftOutLine, type BodyRead } from './document-fields'
 import { isRecord, type ReadDocument } from './read-document'
-import type { Role } from './team'
 
 /** What a session is doing, as far as its tab tells: at work, free, or stopped on something only a person answers. */
 export type SessionState = 'busy' | 'idle' | 'asking'
@@ -63,8 +62,8 @@ export type SessionRow = {
   readonly id: string
   readonly name: string
   readonly formerNames: readonly string[]
-  /** The roles it holds that the pane knows. */
-  readonly roles: readonly Role[]
+  /** The roles its team config gives it (`roles`), as teamrig serves them, one the pane has no words for by its key. */
+  readonly roles: readonly string[]
   /**
    * The service roles it holds by name (`serviceRoles.<name>.holders`), in name order, as teamrig serves them since
    * interface 1.14; none from an older teamrig.
@@ -102,8 +101,6 @@ export type SessionsRead = {
   readonly sessions: readonly SessionRow[]
   readonly failures: readonly TeamFailure[]
 }
-
-const ROLES: Readonly<Record<Role, true>> = { lead: true, deliveryOwner: true, securityReviewer: true }
 
 const STATES: Readonly<Record<SessionState, true>> = { busy: true, idle: true, asking: true }
 
@@ -172,7 +169,7 @@ function sessionOf(entry: Fields): Named<SessionRow> {
     id: entry.text('id'),
     name: entry.text('name'),
     formerNames: entry.texts('formerNames'),
-    roles: entry.texts('roles').filter((role): role is Role => isOneOf(ROLES, role)),
+    roles: entry.texts('roles'),
     serviceRoles: entry.textsOrNull('serviceRoles') ?? [],
     githubWatcher: entry.flagOrNull('githubWatcher') ?? false,
     leader: entry.textOrNull('leader'),

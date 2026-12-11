@@ -1,8 +1,8 @@
 // The card a session's row opens on the Teams tab (team-rows.ts, T780): what teamrig serves of the session, one
 // labelled row per fact (card.ts labelled), each only when it has a value. Id: its id, where its name differs, as its
 // row draws only the name (T1795). Role: its roles, each in its role's colour
-// (ROLE_COLORS; a leader that is not the lead is a sub-lead), then the service roles it holds by their names and the
-// GitHub watcher (SERVICE_ROLE_COLOR, T4063), and how many sessions it leads, or the area it owns. Led by: its leaders, nearest first. Launch: the model and effort teamrig starts it on,
+// (ROLE_COLORS; a leader that is not the lead is a sub-lead; one the pane has no words for by its key, T6941), then
+// the service roles it holds by their names and the GitHub watcher (SERVICE_ROLE_COLOR, T4063), and how many sessions it leads, or the area it owns. Led by: its leaders, nearest first. Launch: the model and effort teamrig starts it on,
 // in teamrig's own words. Hired or Rehired: the day, who hired it and the day its hire is reviewed; Scope and Reason: its job
 // and why. A team beside or below the pane's own is served without those words, so its cards have no Launch, Scope
 // or Reason row. Now: its tasks in progress, each id a press that opens the task's page, and Tasks: how many it finished of
@@ -36,18 +36,31 @@ export const ROLE_COLORS: Readonly<Record<TabRole, Tone>> = { lead: 'accent', su
 const NO_IDS = (): boolean => false
 
 /**
- * The colour of every role a team names itself (`serviceRoles`, such as `github`) and of the GitHub watcher: one
- * colour for them all, none of ROLE_COLORS', since a team can name any number of them.
+ * The colour of every role a team names itself (`serviceRoles`, such as `github`), of the GitHub watcher and of a
+ * config role the pane has no words for: one colour for them all, none of ROLE_COLORS', since there can be any number.
  */
 export const SERVICE_ROLE_COLOR: Tone = 'suggestion'
 
 /** How the tab names the session that hears its team's GitHub news no task owner takes. */
 const GITHUB_WATCHER_WORDS = 'GitHub watcher'
 
-/** A session's roles: sub-lead first for one that leads sessions and is not the lead, then those its team config gives. */
-function tabRoles(session: SessionFacts): TabRole[] {
+/** Whether the tab has words and a colour of its own for `role`: only ROLE_WORDS' own keys, never an object's built-ins. */
+function isTabRole(role: string): role is TabRole {
+  return Object.hasOwn(ROLE_WORDS, role)
+}
+
+/**
+ * A session's roles: sub-lead first for one that leads sessions and is not the lead, then those its team config gives,
+ * in the order teamrig serves them. A key a later teamrig adds under `roles` is kept, so the tab still names it.
+ */
+function tabRoles(session: SessionFacts): string[] {
   const subLead: TabRole[] = session.leads > 0 && !session.roles.includes('lead') ? ['subLead'] : []
   return [...subLead, ...session.roles]
+}
+
+/** A role in the tab's words and its colour; one the pane has no words for by its key, in the shared colour. */
+function roleSpan(role: string): Span {
+  return isTabRole(role) ? { text: ROLE_WORDS[role], color: ROLE_COLORS[role] } : { text: role, color: SERVICE_ROLE_COLOR }
 }
 
 /**
@@ -55,7 +68,7 @@ function tabRoles(session: SessionFacts): TabRole[] {
  * by their own names, then the GitHub watcher; none for an area owner, which has no role.
  */
 export function roleSpans(session: SessionFacts): Span[] {
-  const named: Span[] = tabRoles(session).map(role => ({ text: ROLE_WORDS[role], color: ROLE_COLORS[role] }))
+  const named: Span[] = tabRoles(session).map(roleSpan)
   const service: Span[] = session.serviceRoles.map(role => ({ text: role, color: SERVICE_ROLE_COLOR }))
   const watcher: Span[] = session.githubWatcher ? [{ text: GITHUB_WATCHER_WORDS, color: SERVICE_ROLE_COLOR }] : []
   return [...named, ...service, ...watcher]

@@ -226,10 +226,10 @@ describe('sessionsOf', () => {
     expect(problemsOf(document)).toEqual(['teamrig served 2 sessions the pane cannot read, shop/a (serviceRoles), shop/b (githubWatcher): update teamrig-ui'])
   })
 
-  test('passes over a role and a state the pane does not know, keeping the session', () => {
+  test('keeps a role the pane has no words for by its key, and passes over a state it does not know, keeping the session (T6941)', () => {
     const document = documentOf({ sessions: [session({ roles: ['treasurer', 'lead', 'constructor'], state: 'napping' }), session({ id: 'web', state: 'asking' }), session({ id: 'db', state: 'idle' })] })
     expect(rowsOf(document)?.map(row => [row.id, row.roles, row.state])).toEqual([
-      ['api', ['lead'], null],
+      ['api', ['treasurer', 'lead', 'constructor'], null],
       ['web', ['securityReviewer'], 'asking'],
       ['db', ['securityReviewer'], 'idle'],
     ])
