@@ -1,6 +1,6 @@
 ---
 name: teamrig-ui-guide
-description: Use when running the teamrig pane, or to learn what it shows, its /teamrig-ui command, keys, Overview, Changes, Conversations, Inbox, Teams, Meetings, Stats, Replies views, where it finds the register, requirements.
+description: Use when running the teamrig pane or learning what it shows, its /teamrig-ui command, keys, Overview, Changes, Conversations, Inbox, Teams, Meetings, Stats, Replies views, where it finds the register, requirements.
 ---
 
 # teamrig-ui guide
