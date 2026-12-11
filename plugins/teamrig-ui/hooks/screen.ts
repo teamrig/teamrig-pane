@@ -22,6 +22,7 @@ import { meetingsBlocks } from './meetings-rows'
 import { treeOf } from './plan-tree'
 import { AT_LIST, currentPlace } from './nav'
 import type { NoteHold } from './note-hold'
+import { overviewBlocks } from './overview-rows'
 import { pageBlocks } from './page'
 import { repliesBlocks } from './replies-rows'
 import { EMPTY_SNAPSHOT, LOG_READING, NO_FILES, NOT_SETTING_UP, TEAM_READING } from './pane-state'
@@ -231,6 +232,8 @@ export async function screenOf(store: PaneStore, look: ScreenLook): Promise<Scre
                         held: new Set(snap.tasks.map(task => task.id)),
                         clock: clockOf(snap),
                       })
+                    : current === 'overview'
+                      ? overviewBlocks(await store.read('overview'), await store.read('overviewWindow'), snap, clockOf(snap))
                     : current === 'replies'
                       ? repliesBlocks(await store.read('replies'), clockOf(snap))
                       : current === 'inbox'

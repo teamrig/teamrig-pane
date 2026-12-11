@@ -127,7 +127,7 @@ const modeItems = (head: Head): HeadItem[] => itemsOf(packedOf(groupOf(head, 'co
 /** A row's cells as drawn: its items and the gap between two. */
 const rowCells = (row: readonly HeadItem[], gap: number): number => row.reduce((sum, item) => sum + itemCells(item), 0) + gap * (row.length - 1)
 
-const VIEW_KEYS = ['tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies']
+const VIEW_KEYS = ['overview', 'tasks', 'changes', 'log', 'inbox', 'team', 'meetings', 'stats', 'replies']
 const dimWords = (key: string, text: string): HeadItem => ({ kind: 'words', key, text, tone: 'dim', cut: false })
 const boldWords = (key: string, text: string): HeadItem => ({ kind: 'words', key, text, tone: 'bold', cut: false })
 
@@ -164,9 +164,10 @@ describe('the switch', () => {
     const { screen, head } = await shown()
     const items = switchItems(head)
     expect(keysOf(items)).toEqual(VIEW_KEYS)
-    expect(items.map(item => (item.kind === 'button' ? item.hotkey : null))).toEqual(['t', 'd', 'g', 'u', 'e', 'j', 'r', 'x'])
+    expect(items.map(item => (item.kind === 'button' ? item.hotkey : null))).toEqual(['z', 't', 'd', 'g', 'u', 'e', 'j', 'r', 'x'])
     expect(items.map(item => (item.kind === 'button' ? item.press : null))).toEqual(VIEW_KEYS.map(view => ({ kind: 'view', view })))
     expect(items.map(item => (item.kind === 'button' ? item.label : null))).toEqual([
+      'Overview',
       'Tasks',
       changesLabel(screen.changed),
       LOG_LABEL,
@@ -176,7 +177,7 @@ describe('the switch', () => {
       STATS_LABEL,
       'Replies',
     ])
-    expect(items.map(item => (item.kind === 'button' ? item.look : null))).toEqual(['primary', ...VIEW_KEYS.slice(1).map(() => 'secondary')])
+    expect(items.map(item => (item.kind === 'button' ? item.look : null))).toEqual(VIEW_KEYS.map(view => (view === 'tasks' ? 'primary' : 'secondary')))
   })
 
   test('another view shown is the primary one', async () => {

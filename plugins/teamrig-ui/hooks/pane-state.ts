@@ -10,6 +10,7 @@ import type {
   MeetingAnswer,
   MeetingAsked,
   MeetingsView,
+  OverviewView,
   OwnerAct,
   PageDetails,
   PaneState,
@@ -32,6 +33,7 @@ import { NO_DIFFS } from './diff'
 import { FIRST_FIELD, NO_LANDINGS } from './find-field'
 import { AT_LIST } from './nav'
 import { NO_COPIES } from './outside-copies'
+import { DEFAULT_WINDOW } from './overview-window'
 import { NOTHING_EXPANDED, NOTHING_FOLDED } from './rows'
 import { NO_TASK_COUNTS } from './task-counts'
 
@@ -97,6 +99,9 @@ const REPLIES_READING: RepliesView = { kind: 'reading' }
 export const NO_TEAM_REPLIES: RepliesView = { kind: 'no-team' }
 /** No press on the Replies tab's scope row yet: the scope is the session's role's (replies-source.ts scopeOf). */
 const NO_REPLIES_SCOPE: RepliesScope | null = null
+/** The Overview tab's decisions (overview-source.ts) while their first read runs, and in a project with no team. */
+const OVERVIEW_READING: OverviewView = { kind: 'reading' }
+export const NO_TEAM_OVERVIEW: OverviewView = { kind: 'no-team' }
 /** No press on a Teams tab session row answered yet (session-acts.ts). */
 export const NO_ANSWER: SessionAnswer | null = null
 /** No owner's Note or Next stands on a task's card (owner-acts.ts). */
@@ -145,4 +150,6 @@ export const INITIAL_STATE: PaneState = {
   doneToggled: NOTHING_TOGGLED,
   replies: REPLIES_READING,
   repliesScope: NO_REPLIES_SCOPE,
+  overview: OVERVIEW_READING,
+  overviewWindow: DEFAULT_WINDOW,
 }

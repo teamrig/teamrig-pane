@@ -82,7 +82,7 @@ function files(texts: Readonly<Record<string, string>>): { readonly readFile: Re
   }
 }
 
-const NO_READERS: ViewLives = { sizer: null, tracked: null, logging: null, teaming: null, scheduling: null, tallying: null, replying: null }
+const NO_READERS: ViewLives = { sizer: null, tracked: null, logging: null, teaming: null, scheduling: null, tallying: null, replying: null, overviewing: null }
 
 describe('toggleCard', () => {
   test("a press on a closed card opens it over what its task's refs point at", async () => {

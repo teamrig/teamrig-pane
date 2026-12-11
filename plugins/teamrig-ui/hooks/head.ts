@@ -165,7 +165,7 @@ function grouped(key: string, groups: readonly (readonly HeadItem[])[], columns:
 }
 
 /**
- * The switch: a button a view (t, d, g, u, e, j, r, x), the one shown `primary`. Changes says what changed, Inbox counts
+ * The switch: a button a view (z, t, d, g, u, e, j, r, x), the one shown `primary`. Changes says what changed, Inbox counts
  * the unread lines and Teams the cards waiting on the owner now, each the word alone at none. Minimized, a dim mark
  * after the buttons says how to open the pane in full, a group of its own.
  */
@@ -175,6 +175,7 @@ function switchOf(screen: Screen, columns: number): HeadPiece {
   const decisions = Object.values(snap.ownerCards).reduce((sum, cards) => sum + cards.due.length, 0)
   const teamWords = decisions > 0 ? `${TEAMS_LABEL} (${decisions})` : TEAMS_LABEL
   const views: readonly HeadItem[] = [
+    framed('overview', 'Overview', 'z', current === 'overview', { kind: 'view', view: 'overview' }),
     framed('tasks', 'Tasks', 't', current === 'tasks', { kind: 'view', view: 'tasks' }),
     framed('changes', changesLabel(screen.changed), 'd', current === 'changes', { kind: 'view', view: 'changes' }),
     framed('log', LOG_LABEL, 'g', current === 'log', { kind: 'view', view: 'log' }),
@@ -215,8 +216,8 @@ function modesOf(screen: Screen, { inline, columns }: HeadLook): HeadPiece {
 type Search = { readonly placeholder: string; readonly matches: number; readonly submits: FindSubmit | null }
 
 /**
- * The search of the view shown; null where no Find row is drawn: the Meetings view, the Stats and Replies tabs (a few
- * rows, nothing to search) and a conversation's page (the field is its list's).
+ * The search of the view shown; null where no Find row is drawn: the Meetings view, the Overview, Stats and Replies
+ * tabs (a few rows, nothing to search) and a conversation's page (the field is its list's).
  */
 function searchOf(screen: Screen): Search | null {
   switch (screen.current) {
@@ -230,6 +231,7 @@ function searchOf(screen: Screen): Search | null {
       return { placeholder: 'path, repo, branch…', matches: screen.changesFound.length, submits: 'changes' }
     case 'log':
       return screen.logTitle === null ? { placeholder: 'task, title, session…', matches: screen.logFound.length, submits: 'log' } : null
+    case 'overview':
     case 'meetings':
     case 'stats':
     case 'replies':
