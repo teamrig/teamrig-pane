@@ -5,7 +5,7 @@
 // the pane costs, so a block is one Text (its unstyled spans plain strings, a task's inside the Button that
 // opens its card), never a box per row, and inline the rows are capped. An open task's card (card.ts) takes
 // its meta line's place as a second Text under the Button, outside it, so the card's links take their own press.
-import type { BarStatus, ExpandedTasks, LogRead, MeetingPress, OwnerActPress, RefFile, RepliesScope, SessionPress, Snapshot, StatsChoice, StatsListPick, StatsRange, TaskRow, TaskStatus, ViewMode } from '../types'
+import type { BarStatus, ExpandedTasks, LogRead, MeetingPress, OverviewWindow, OwnerActPress, RefFile, RepliesScope, SessionPress, Snapshot, StatsChoice, StatsListPick, StatsRange, TaskRow, TaskStatus, ViewMode } from '../types'
 import { actRows, type CardActs } from './act-rows'
 import { cardRows, GUIDE } from './card'
 import { teamSessions } from './leads'
@@ -31,6 +31,7 @@ import { cells } from './width'
  * a task's card (owner-acts.ts); never split. With `stats` the text is a press on the Stats tab's scope or range row
  * that picks that scope or range, or a Health tile's count that lists its tasks (stats-rows.ts); never split. With
  * `replies` the text is a press on the Replies tab's scope row that picks that scope (replies-rows.ts); never split.
+ * With `overview` the text is a press on the Overview tab's window line that picks that window (overview-rows.ts); never split.
  * `underline` marks the words a search matched
  * (search-view.ts).
  */
@@ -51,6 +52,7 @@ export type Span = {
   acts?: ActPress
   stats?: StatsPress
   replies?: RepliesPress
+  overview?: OverviewPress
 }
 
 /**
@@ -104,6 +106,14 @@ export type RepliesPress = { readonly kind: 'scope'; readonly scope: RepliesScop
 /** What a Replies tab press picks, as one word (`scope:<scope>`), for its style (layout.ts) and focus key (press-keys.ts). */
 export function repliesPressKey(press: RepliesPress): string {
   return `${press.kind}:${press.scope}`
+}
+
+/** A press on the Overview tab (overview-rows.ts): the window its window line picks. */
+export type OverviewPress = { readonly kind: 'window'; readonly window: OverviewWindow }
+
+/** What an Overview tab press picks, as one word (`window:<window>`), for its style (layout.ts) and focus key (press-keys.ts). */
+export function overviewPressKey(press: OverviewPress): string {
+  return `${press.kind}:${press.window}`
 }
 
 /** A meeting press's key: its meeting, then what it asks or runs (a Move's or Postpone's when, a Drop's why). */

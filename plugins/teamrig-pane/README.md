@@ -18,7 +18,7 @@ or mtime moved; and a 60 s tick moves the due/age labels on. No model calls, so 
 (`14:20 IDT`), as teamrig prints it: the team config's `timeZone`, else the machine's zone (the
 session's `TZ`, else the system's). A switch over the list flips it to the session's git changes, or
 to each team session's prompts and replies, or to its own inbox lines, or to the team's tree, or to the team's
-meetings, or to the tree's flow of work (Tasks, Changes, Conversations, Inbox, Teams, Meetings, Stats and Replies, below). Docked, its first line
+meetings, or to the tree's flow of work, or to the owner's decisions and the leaders' calls (Overview, Tasks, Changes, Conversations, Inbox, Teams, Meetings, Stats and Replies, below). Docked, its first line
 names the session as its tab title does (`[acme] pane`: the team, then the name without the team's prefix), so
 panes open in several tabs tell apart at a glance. That line and the controls under it stay put, and the body
 scrolls under them in a window of the pane's own: the mouse wheel moves it 3 rows a tick, PgUp and PgDn a
@@ -328,12 +328,12 @@ too), all of it once when the session starts. When the settings file, the pointe
 config cannot be used, or the session has no folder or no home folder to find a team from, the pane
 draws one `WARN` line saying what to set or what is wrong.
 
-## Tasks, Changes, Conversations, Inbox, Teams, Meetings, Stats and Replies
+## Overview, Tasks, Changes, Conversations, Inbox, Teams, Meetings, Stats and Replies
 
-The switch, `[Tasks] [Changes 3] [Conversations] [Inbox (2)] [Teams] [Meetings] [Stats] [Replies]`, shows in every state: open, in a dock however narrow (its
+The switch, `[Overview] [Tasks] [Changes 3] [Conversations] [Inbox (2)] [Teams] [Meetings] [Stats] [Replies]`, shows in every state: open, in a dock however narrow (its
 buttons wrap under each other rather than clip) under the title line, above the prompt, and as the
 minimized strip. While
-the pane holds the keyboard, `t` presses Tasks, `d` Changes, `g` Conversations, `u` Inbox, `e` Teams, `j` Meetings, `r` Stats and `x` Replies
+the pane holds the keyboard, `z` presses Overview, `t` Tasks, `d` Changes, `g` Conversations, `u` Inbox, `e` Teams, `j` Meetings, `r` Stats and `x` Replies
 (`c` already closes the cards, `i` shows the waiting tasks alone, `m` and `w` the session's own and its working ones,
 `n` the not-started ones, and `ctrl+x x` minimizes the pane).
 
@@ -687,6 +687,29 @@ It reads no tracker or reply file: one run of the installed teamrig's `read` com
 `unchanged` while its files stand. It needs teamrig 0.534.0 or later: an older one refuses the read, and the tab says
 `The replies owed could not be read:` and why. A problem teamrig names in the document draws a `WARN` line over the
 replies; a run that fails after one worked keeps the replies last read under a `WARN` line. There is no Find field.
+
+### Overview
+
+Overview, first on the switch, lists what the owner decided and what the leaders called, so the owner sees every
+call made on the team's work and why. A window line leads it: which window shows and from when, then the three
+windows, the picked one in brackets, a press on another picking it:
+
+    since the last meeting, Tue 12-08 10:00 IST  [since meeting]  24 h  7 d
+
+It starts since the last daily meeting, so what the owner saw there is not repeated (with no meeting yet, from a week
+back). Under it come the cards waiting on the owner now, the owner's own decisions, and the leaders'
+calls: first those on what the owner set (`!`), then priority (`⇅`), dates (`⏱`), budget (`$`) and scope (`⤳`), the
+heading counting each group. Each call is its glyph, who made it, when, the task (a press to its page) and its title,
+over what changed (`due 12-03 → 12-10`) and what the task is now, then its why: the call's note quoted, or
+`why: none given` in amber, so a missing why is seen. The leaders' approvals, many and routine, fold to one
+`▸ approvals 6` row a press opens to the list and closes again.
+
+It reads no register: one run of the installed teamrig's `read` command serves its `decisions` document, the whole
+team's, every 3 s while the tab shows, and only then; a press on the window cuts what was served and reads nothing,
+and teamrig answers `unchanged` while its files stand. It needs teamrig 0.554.0 or later: an older one refuses the
+read, and the tab says `The decisions could not be read:` and why. A problem teamrig names in the document draws a
+`WARN` line over the calls; a run that fails after one worked keeps the calls last read under a `WARN` line. There is
+no Find field.
 
 ## Reading the register
 

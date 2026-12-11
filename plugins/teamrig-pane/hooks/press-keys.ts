@@ -4,7 +4,7 @@
 import type { OwnerActPress } from '../types'
 import type { Place, Placed, View } from './frame'
 import type { CardPart, Drawn, Piece } from './layout'
-import { meetingPressKey, repliesPressKey, statsPressKey } from './rows'
+import { meetingPressKey, overviewPressKey, repliesPressKey, statsPressKey } from './rows'
 
 /**
  * A piece of a card's line that is a press: a task id, a reference file, an inbox count, a Teams tab key, a session to
@@ -48,7 +48,8 @@ export function diffKey(from: string, partKey: string): string {
  * A press in a card's line: a task id `goto:<id>:`, a reference file `goto:file:`, an inbox count `goto:inbox:`, a
  * Teams tab key `team:<key>:`, a session to tie the tab to `pin:<id>:`, a press on a meeting `meeting:<id>:<what it does>:`, a session
  * act `<act>:<team>/<id>:` (`meet:`), a Stats tab press `stats:<what it picks>:` (rows.ts statsPressKey), a
- * Replies tab press `replies:<what it picks>:` (rows.ts repliesPressKey), then
+ * Replies tab press `replies:<what it picks>:` (rows.ts repliesPressKey), an Overview tab press
+ * `overview:<what it picks>:` (rows.ts overviewPressKey), then
  * where it is drawn, the line, and the piece's place in it; an owner act on a task its actKey alone, wherever it is drawn.
  */
 export function pieceKey(piece: PressPiece, from: string, partKey: string, i: number): string {
@@ -76,6 +77,8 @@ export function pieceKey(piece: PressPiece, from: string, partKey: string, i: nu
       return `stats:${statsPressKey(piece.stats)}:${at}`
     case 'replies':
       return `replies:${repliesPressKey(piece.replies)}:${at}`
+    case 'overview':
+      return `overview:${overviewPressKey(piece.overview)}:${at}`
   }
 }
 
