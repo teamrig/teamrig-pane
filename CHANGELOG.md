@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.91.0](https://github.com/teamrig/teamrig-pane/compare/teamrig-ui-v0.90.0...teamrig-ui-v0.91.0) (2026-12-12)
+
+
+### Features
+
+* **pane:** a press on the Overview tab's window line picks it, and the leaders' approvals open from their folded row (T5682) ([09a1851](https://github.com/teamrig/teamrig-pane/commit/09a18519eae94c0989ef46eb571a3decaec19c25))
+* **pane:** an Overview source reads the decisions while its tab shows, cut to since the meeting, 24 h or 7 d (T5682) ([8db3289](https://github.com/teamrig/teamrig-pane/commit/8db32894a23962653327ffdcec9d72241efe646f))
+* **pane:** an Overview tab, first in the switch on z, lists the owner's decisions and the leaders' calls in the window (T5682) ([a7e9d75](https://github.com/teamrig/teamrig-pane/commit/a7e9d7576d75094c6152be4a9bbea44a4cdc1571))
+* **pane:** read teamrig's decisions document into the rows an Overview view draws (T5682) ([7057ad5](https://github.com/teamrig/teamrig-pane/commit/7057ad541b6d61899935837a03e2e6b4528bddf1))
+* **scripts:** the core sync also copies teamrig's last-typed record format, a second read entry beside the register read (T5126) ([24c279d](https://github.com/teamrig/teamrig-pane/commit/24c279dcc2b158194fa2019e65c107b0e27c15da))
+
+
+### Bug Fixes
+
+* **pane:** the guide skill's description stays at 30 words with Overview named (T5682) ([5727592](https://github.com/teamrig/teamrig-pane/commit/57275927f62564acd2b0212739f44041cf31112b))
+* **source:** a segment over 4 MiB names a problem instead of failing every poll (T6654) ([074c87e](https://github.com/teamrig/teamrig-pane/commit/074c87e15be1fb61aebe862ea63832656dcd6544))
+
 ## [0.90.0](https://github.com/teamrig/teamrig-pane/compare/teamrig-ui-v0.89.0...teamrig-ui-v0.90.0) (2026-12-05)
 
 
