@@ -20,6 +20,7 @@ export const READ_ENTRIES: readonly string[] = [READ_ENTRY, 'sessions/last-typed
  */
 export const CORE_FILES: readonly string[] = [
   READ_ENTRY,
+  'budget/reasons.ts',
   'budget/rollup-file.ts',
   'budget/session-week-summary.ts',
   'budget/task-week-summary.ts',
@@ -71,6 +72,7 @@ export const CORE_FILES: readonly string[] = [
   'names/rename.ts',
   'overlay/key-name.ts',
   'overlay/key-scanner.ts',
+  'overlay/win32-input.ts',
   'owner-proof/challenge-shape.ts',
   'owner-proof/pin.ts',
   'owner-proof/port.ts',
@@ -118,6 +120,7 @@ export const CORE_FILES: readonly string[] = [
   'register/tree.ts',
   'register/verify.ts',
   'register/views.ts',
+  'register/waited-on.ts',
   'register/waits.ts',
   'register/week.ts',
   'register/wip.ts',

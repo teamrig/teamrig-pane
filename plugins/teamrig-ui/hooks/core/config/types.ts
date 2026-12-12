@@ -439,6 +439,12 @@ export interface SecretGuardConfig {
    * replaced (hooks/secret-redact.ts); turning it off is the owner's call (T1369).
    */
   readonly redact: boolean;
+  /**
+   * Whether a kind every hit of which is a likely test fixture a Read or Grep of a test file showed (a short value
+   * marked fake, dummy, test... assigned to a secret-like name) is masked and logged with no rotation task (T5803).
+   * The markers and test paths stay in code (fixtures.ts), so only this off switch is the team's; it is the owner's.
+   */
+  readonly fixtureSkip: boolean;
 }
 
 /**
@@ -649,6 +655,23 @@ export function isUiMode(value: unknown): value is UiMode {
   return UI_MODES.some((mode) => mode === value);
 }
 
+/** The release channels a team may suggest to its members, as `teamrig kit auto-update on --channel` names them. */
+export const UPDATE_CHANNELS = ['stable', 'preview'] as const;
+export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
+
+export function isUpdateChannel(value: unknown): value is UpdateChannel {
+  return UPDATE_CHANNELS.some((channel) => channel === value);
+}
+
+/**
+ * The team's word on `teamrig kit auto-update` (T6180). The choice itself is each person's, in their kit home: the team
+ * only suggests a channel, which a session start shows a member once as a hint while they have not turned it on.
+ */
+export interface AutoUpdateConfig {
+  /** The channel to suggest; unset, no hint is shown. */
+  readonly suggestedChannel?: UpdateChannel;
+}
+
 /**
  * One outside terminal host the owner pinned (docs/design/public-interface.md, Terminals as a protocol): a program of
  * one file by its own sha256, or a host of more files by its manifest's.
@@ -776,6 +799,11 @@ export interface WakeConfig {
 export interface TestsConfig {
   /** The most characters of failing tests it prints, all of them together; the rest stays in the log. */
   readonly maxFailureChars: number;
+  /**
+   * Seconds a run may print nothing before it is stopped with every process it started (#1532); a busy host stretches
+   * it up to three times, as in the coverage gate. 0 never stops a run.
+   */
+  readonly idleStopSeconds: number;
 }
 
 /** The one-time steps teamrig needs its person to take (`teamrig steps`). */
@@ -1212,7 +1240,9 @@ export interface QueueConfig {
   /**
    * While a queued step runs, its process tree's memory and the host's free memory are sampled this often, for its
    * ledger record's `peakTreeMb`, `startFreeMb` and `lowFreeMb`, and for a killed step the host's free memory
-   * (`endFreeMb`) and commit charge (`commitMb`, `commitLimitMb`) at the kill; 0 samples nothing and records none.
+   * (`endFreeMb`) and commit charge (`commitMb`, `commitLimitMb`) at the kill; 0 samples nothing and records none. The
+   * running steps of the host share one list of its processes per interval (`process-sample.txt` in the kit home), so
+   * it is listed about once an interval however many steps run.
    */
   readonly memorySampleSeconds: number;
   /** A queued step, a merge or a deploy starts only while the host keeps this many MB free besides those held for it and for the small steps sharing the host; an eighth of the host's RAM when that is less. */
@@ -1232,7 +1262,9 @@ export interface QueueConfig {
    * heavy steps sharing the host at once, small steps in a line of their own with at most maxSmallParallel of them at
    * once, and is the default; `serial` keeps one line in arrival order with no cap and one heavy step at a time, for a
    * team whose own deploy tool takes the lock file without first waiting for the shares to end. A step in line reads
-   * this key and the five after it again at each look, so an edit reaches the steps already waiting.
+   * this key and the five after it again at each look, so an edit reaches the steps already waiting. A team below
+   * another reads them from its tree's root team while both use the same host lock, so the one line has one set of
+   * them; a team with a lockPath of its own reads its own.
    */
   readonly admission: AdmissionMode;
   /** In `pipeline` admission, a waiting step's priority rises one level per this many minutes waited, never to p0; 0 ages nothing. */
@@ -2057,6 +2089,12 @@ export interface MeetingConfig {
    * which meeting is on; only messages to the meeting's own session wait, so the mark never says the tab is held (#1675).
    */
   readonly statusLine: { readonly enabled: boolean; readonly colour: string; readonly heldText: string };
+  /**
+   * How long after the owner's last prompt in the meeting tab the owner counts as still in the meeting, in minutes
+   * (#921): until then `meeting end` and `meeting postpone`, booked or daily, refuse a turn teamrig started (a reopen
+   * note, a wake), and `--owner-left` ends it anyway. 0: never refused.
+   */
+  readonly ownerLeftMinutes: number;
 }
 
 export interface KitConfig {
@@ -2159,6 +2197,7 @@ export interface KitConfig {
    * removed through each new version; a session of another team, or of none, still writes them.
    */
   readonly cliOnPath: { readonly enabled: boolean };
+  readonly autoUpdate: AutoUpdateConfig;
   readonly meeting: MeetingConfig;
   readonly turnLog: TurnLogConfig;
   readonly ui: UiConfig;

@@ -245,6 +245,9 @@ import {
   type UiConfig,
   UI_MODES,
   isUiMode,
+  type AutoUpdateConfig,
+  UPDATE_CHANNELS,
+  isUpdateChannel,
   type NeedsYouConfig,
   type MeetingNoticesConfig,
   type WakeConfig,
@@ -747,6 +750,7 @@ export function parseConfig(raw: JsonRecord, above?: AccountBudget): ConfigParse
     wake: parseWake(read, read.section(raw, 'wake', ''), budget.quietHours),
     tests: {
       maxFailureChars: read.integer(read.section(raw, 'tests', ''), 'maxFailureChars', 'tests', DEFAULT_TESTS.maxFailureChars, CONFIG_LIMITS.maxFailureChars),
+      idleStopSeconds: read.integer(read.section(raw, 'tests', ''), 'idleStopSeconds', 'tests', DEFAULT_TESTS.idleStopSeconds, CONFIG_LIMITS.idleStopSeconds),
     },
     steps: {
       backupDays: read.integer(read.section(raw, 'steps', ''), 'backupDays', 'steps', DEFAULT_STEPS.backupDays, CONFIG_LIMITS.stepBackupDays),
@@ -767,6 +771,7 @@ export function parseConfig(raw: JsonRecord, above?: AccountBudget): ConfigParse
     needsYou: parseNeedsYou(read, read.section(raw, 'needsYou', '')),
     pickerGuard: { enabled: read.boolean(pickerGuard, 'enabled', 'pickerGuard', true) },
     cliOnPath: { enabled: read.boolean(cliOnPath, 'enabled', 'cliOnPath', true) },
+    autoUpdate: parseAutoUpdate(read, read.section(raw, 'autoUpdate', '')),
     meeting: parseMeeting(read, read.section(raw, 'meeting', '')),
     turnLog: parseTurnLog(read, read.section(raw, 'turnLog', '')),
     ui: parseUi(read, read.section(raw, 'ui', '')),
@@ -812,8 +817,8 @@ function withKnownProjectNames(read: ConfigReader, config: KitConfig): KitConfig
 
 /**
  * `meeting`: the agenda panel's switch, the spotlight's with its dim, bounded so the screen stays readable, and how
- * long a break-through lifts it, and the status line's marks, with a colour the ANSI code can take and a held text
- * that keeps the line one row.
+ * long a break-through lifts it, the status line's marks, with a colour the ANSI code can take and a held text
+ * that keeps the line one row, and how long the owner counts as still in the meeting after a prompt.
  */
 function parseMeeting(read: ConfigReader, raw: JsonRecord): MeetingConfig {
   const spotlight = read.section(raw, 'spotlight', 'meeting');
@@ -837,6 +842,7 @@ function parseMeeting(read: ConfigReader, raw: JsonRecord): MeetingConfig {
         CONFIG_LIMITS.spotlightBreakthroughSeconds,
       ),
     },
+    ownerLeftMinutes: read.integer(raw, 'ownerLeftMinutes', 'meeting', DEFAULT_MEETING.ownerLeftMinutes, CONFIG_LIMITS.meetingOwnerLeftMinutes),
   };
 }
 
@@ -2058,6 +2064,12 @@ function parseUi(read: ConfigReader, raw: JsonRecord): UiConfig {
   return { mode: isUiMode(named) ? named : DEFAULT_UI.mode };
 }
 
+/** `autoUpdate`: a channel that is none of the release channels suggests nothing. */
+function parseAutoUpdate(read: ConfigReader, raw: JsonRecord): AutoUpdateConfig {
+  const named = read.optionalString(raw, 'suggestedChannel', 'autoUpdate', oneOf(UPDATE_CHANNELS));
+  return isUpdateChannel(named) ? { suggestedChannel: named } : {};
+}
+
 /** A pin's key id: the name the adapter gives the key, one word, so a challenge names it plainly. */
 const KEY_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
@@ -2484,6 +2496,7 @@ function parseSecretGuard(read: ConfigReader, raw: JsonRecord): SecretGuardConfi
     envNames: read.stringList(raw, 'envNames', path, defaults.envNames, shortLine(secretEnvNames.maxLength, keepablePattern('keep a variable printable')), secretEnvNames.maxItems),
     commands: read.stringList(raw, 'commands', path, defaults.commands, shortLine(secretCommands.maxLength, keepablePattern('let a command print')), secretCommands.maxItems),
     redact: read.boolean(raw, 'redact', path, defaults.redact),
+    fixtureSkip: read.boolean(raw, 'fixtureSkip', path, defaults.fixtureSkip),
   };
 }
 

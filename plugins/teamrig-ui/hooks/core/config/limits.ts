@@ -72,6 +72,7 @@ export const CONFIG_LIMITS = {
   wakeMaxGapMinutes: { min: 0, max: 1440 },
   maxFailureChars: { min: 500, max: 50_000 },
   stepBackupDays: { min: 1, max: 365 },
+  idleStopSeconds: { min: 0, max: 86_400 },
   githubRepos: { maxItems: 20, maxLength: 140 },
   /** Only the ids a detached team's waits named: a team rarely waits on more than a few of another team's tasks. */
   detachedAway: { maxItems: 1000 },
@@ -170,6 +171,8 @@ export const CONFIG_LIMITS = {
   ownerProofTtlSeconds: { min: 30, max: 600 },
   /** A key per device the owner signs from, with room to rotate; more is a pin list no one audits (T4758). */
   ownerProofPins: { maxItems: 8 },
+  /** 0 turns the check off; past 4 hours the meeting has lapsed by itself (MEETING_LAPSE_MS). */
+  meetingOwnerLeftMinutes: { min: 0, max: 240 },
 } as const;
 
 /**
@@ -236,7 +239,7 @@ export const SERVICE_ROLE_LIMITS = {
 
 /**
  * Bounds on `connectors`: how many connectors a team gives a section, and the shape of a connector's id. The id is
- * the one a connector adapter declares, so the pattern is the plugin API's (plugin-api/declaration.ts), written again
+ * the one a connector declares, so the pattern is the plugin API's (plugin-api/declaration.ts), written again
  * here because the config reads nothing of that API; a spec holds the two equal.
  */
 export const CONNECTOR_LIMITS = {
