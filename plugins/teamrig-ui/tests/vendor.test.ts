@@ -80,7 +80,7 @@ describe('vendor', () => {
     expect(READ_ENTRIES).toEqual([READ_ENTRY, LAST_TYPED_ENTRY])
     expect(READ_ENTRIES.every(path => CORE_FILES.includes(path))).toBe(true)
     expect(new Set(CORE_FILES).size).toBe(CORE_FILES.length)
-    expect(CORE_FILES.every(path => /^([a-z-]+\/)+[a-z-]+\.ts$/.test(path))).toBe(true)
+    expect(CORE_FILES.every(path => /^([a-z0-9-]+\/)+[a-z0-9-]+\.ts$/.test(path))).toBe(true)
   })
 
   test('names a listed module the read entry no longer reaches', async () => {
